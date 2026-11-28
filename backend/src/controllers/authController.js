@@ -2,6 +2,8 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const authQueries = require('../queries/authQueries');
+const { User } = require('../models');
+const { appendAuditLog } = require('../services/auditLog');
 
 function signToken(userId) {
   return jwt.sign({ sub: userId }, config.jwt.secret, {
@@ -24,7 +26,7 @@ exports.register = async (req, res, next) => {
 
     return res.status(201).json({
       token,
-      user: { id: user._id, name: user.name, email: user.email },
+      user: { id: user._id, name: user.name, email: user.email, role: user.role },
     });
   } catch (err) {
     return next(err);
@@ -44,7 +46,7 @@ exports.login = async (req, res, next) => {
     const token = signToken(user._id);
     return res.json({
       token,
-      user: { id: user._id, name: user.name, email: user.email },
+      user: { id: user._id, name: user.name, email: user.email, role: user.role },
     });
   } catch (err) {
     return next(err);
@@ -71,6 +73,35 @@ exports.changePassword = async (req, res, next) => {
 /** GET /api/auth/me */
 exports.me = async (req, res) => {
   return res.json({
-    user: { id: req.user._id, name: req.user.name, email: req.user.email },
+    user: { id: req.user._id, name: req.user.name, email: req.user.email, role: req.user.role },
   });
+};
+
+/** PATCH /api/auth/users/:userId/role */
+exports.updateRole = async (req, res, next) => {
+  try {
+    if (req.params.userId === req.user._id.toString() && req.body.role !== 'admin') {
+      const adminCount = await User.countDocuments({ role: 'admin' });
+      if (adminCount <= 1) {
+        throw new ApiError(409, 'LAST_ADMIN', 'The last administrator cannot be demoted');
+      }
+    }
+
+    const user = await authQueries.updateUserRole(req.params.userId, req.body.role);
+    if (!user) throw new ApiError(404, 'NOT_FOUND', 'User not found');
+    await appendAuditLog({
+      actor: req.user._id,
+      actorRole: req.user.role,
+      action: 'user.role_change',
+      resourceType: 'user',
+      resourceId: user._id.toString(),
+      details: { role: user.role },
+    });
+    return res.json({ user: { id: user._id, name: user.name, email: user.email, role: user.role } });
+  } catch (err) {
+    if (err.name === 'CastError') {
+      return next(new ApiError(400, 'VALIDATION_ERROR', 'Invalid user ID'));
+    }
+    return next(err);
+  }
 };

@@ -21,9 +21,17 @@ async function updateUserPassword(user, newPassword) {
   return user.save();
 }
 
+async function updateUserRole(userId, role) {
+  const user = await User.findById(userId);
+  if (!user) return null;
+  user.role = role;
+  return user.save();
+}
+
 module.exports = {
   findUserByEmail,
   findUserById,
   createUser,
   updateUserPassword,
+  updateUserRole,
 };

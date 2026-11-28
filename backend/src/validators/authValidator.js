@@ -18,4 +18,8 @@ const changePassword = Joi.object({
   }),
 });
 
-module.exports = { register, login, changePassword };
+const updateUserRole = Joi.object({
+  role: Joi.string().valid('admin', 'analyst', 'viewer').required(),
+});
+
+module.exports = { register, login, changePassword, updateUserRole };

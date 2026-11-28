@@ -6,4 +6,5 @@ module.exports = {
   Finding: require('./Finding'),
   Component: require('./Component'),
   CveCache: require('./CveCache'),
+  AuditLog: require('./AuditLog'),
 };

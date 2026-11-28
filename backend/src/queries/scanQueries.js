@@ -6,13 +6,21 @@ async function createRepo({ owner, url, name, status = 'idle' }) {
 }
 
 async function findRepoByOwnerAndUrl(owner, url) {
-  return Repo.findOne({ owner, url });
+  return Repo.findOne({ owner, url, deletedAt: null });
 }
 
-async function findReposByOwner(owner) {
-  return Repo.find({ owner })
+async function findReposByOwner(owner, includeAll = false) {
+  const filter = { deletedAt: null };
+  if (!includeAll) filter.owner = owner;
+  return Repo.find(filter)
     .sort({ createdAt: -1 })
     .populate('lastScan', 'status commitSha startedAt finishedAt findingsCount componentsCount');
+}
+
+async function softDeleteRepo(repo) {
+  repo.deletedAt = new Date();
+  await repo.save();
+  return repo;
 }
 
 async function createScan(data) {
@@ -51,6 +59,7 @@ module.exports = {
   createRepo,
   findRepoByOwnerAndUrl,
   findReposByOwner,
+  softDeleteRepo,
   createScan,
   replaceFindingsForScan,
   replaceComponentsForScan,

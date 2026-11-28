@@ -191,6 +191,8 @@ describe('SecureBuild End-to-End API & Service Integration', () => {
       const res = await request(app)
         .post('/api/auth/register')
         .send({ name: `User ${suffix}`, email: `scan_${suffix}@securebuild.dev`, password: 'Password1!' });
+      const { User } = require('../../src/models');
+      await User.updateOne({ _id: res.body.user.id }, { $set: { role: 'analyst' } });
       return res.body.token;
     }
 
@@ -306,6 +308,8 @@ describe('SecureBuild End-to-End API & Service Integration', () => {
       const reg = await request(app)
         .post('/api/auth/register')
         .send({ name: 'Scanner', email: 'vuln_flow@securebuild.dev', password: 'Password1!' });
+      const { User } = require('../../src/models');
+      await User.updateOne({ _id: reg.body.user.id }, { $set: { role: 'analyst' } });
       const token = reg.body.token;
       const userId = reg.body.user.id;
 

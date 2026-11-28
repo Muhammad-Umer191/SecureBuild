@@ -23,6 +23,12 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: 100,
     },
+    role: {
+      type: String,
+      enum: ['admin', 'analyst', 'viewer'],
+      default: 'viewer',
+      required: true,
+    },
   },
   { timestamps: true },
 );
