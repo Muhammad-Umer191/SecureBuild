@@ -5,6 +5,7 @@ const validate = require('../middleware/validate');
 const authenticate = require('../middleware/auth');
 const schemas = require('../validators/authValidator');
 const ctrl = require('../controllers/authController');
+const authorizeRole = require('../middleware/authorizeRole');
 
 const router = Router();
 
@@ -21,5 +22,6 @@ router.post('/register', authLimiter, validate(schemas.register), ctrl.register)
 router.post('/login', authLimiter, validate(schemas.login), ctrl.login);
 router.post('/changePassword', authenticate, validate(schemas.changePassword), ctrl.changePassword);
 router.get('/me', authenticate, ctrl.me);
+router.patch('/users/:userId/role', authenticate, authorizeRole('admin'), validate(schemas.updateUserRole), ctrl.updateRole);
 
 module.exports = router;

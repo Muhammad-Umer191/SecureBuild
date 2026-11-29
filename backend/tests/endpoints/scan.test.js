@@ -36,6 +36,8 @@ async function getToken() {
   const email = `scan_user_${userCount}_${Date.now()}@test.com`;
   const res = await request(app).post('/api/auth/register')
     .send({ name: 'Scan User', email, password: 'Password1!' });
+  const { User } = require('../../src/models');
+  await User.updateOne({ _id: res.body.user.id }, { $set: { role: 'analyst' } });
   return res.body.token;
 }
 

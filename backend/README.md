@@ -134,6 +134,8 @@ Key variables in `.env`:
 - `MONGO_URI=mongodb://localhost:27017/securebuild` — MongoDB connection string
 - `JWT_SECRET=...` — secret used to sign/verify JWT access tokens (change in production)
 - `JWT_EXPIRES_IN=7d` — token lifetime
+- `REPORT_SIGNING_PRIVATE_KEY` — RSA private key PEM used to sign vulnerability reports (required for report exports; keep it secret and out of source control)
+- `REPORT_SIGNING_KEY_ID=securebuild-prod-1` — identifier included with report signatures
 - `CLONE_TIMEOUT_MS=60000`, `CLONE_MAX_DEPTH=1`, `REPO_MAX_SIZE_MB=200` — repository clone limits
 - `CORS_ORIGIN=http://localhost:5173` — allowed frontend origin
 
@@ -147,13 +149,15 @@ Create the `securebuild` database, collections, and indexes from the Mongoose mo
 npm run db:init
 ```
 
+On existing installations, rerun this after deploying the schema changes so `syncIndexes()` replaces the old repository unique index with the soft-delete-aware partial index.
+
 Verify the collections exist in MongoDB:
 
 ```bash
 mongosh securebuild --eval "show collections"
 ```
 
-Expected collections: `users`, `repos`, `scans`, `findings`, `components`.
+Expected collections: `users`, `repos`, `scans`, `findings`, `components`, `auditlogs`.
 
 ---
 
@@ -270,19 +274,42 @@ All endpoints except `/api/health`, `/api/auth/register`, and `/api/auth/login` 
 - `GET /api/health` — API health check
 
 ### Auth (`/api/auth`)
-- `POST /api/auth/register` — Register a new user (`{ name, email, password }`)
+- `POST /api/auth/register` — Register a new user (`{ name, email, password }`); new users are `viewer` (the client cannot choose a role)
 - `POST /api/auth/login` — Authenticate and receive a JWT (`{ email, password }`)
 - `GET /api/auth/me` — Get current authenticated user profile
 - `POST /api/auth/changePassword` — Change password (`{ currentPassword, newPassword }`)
+- `PATCH /api/auth/users/:userId/role` — Admin-only role change (`{ role: "admin" | "analyst" | "viewer" }`)
 
 ### Scan (`/api/scan`)
 - `POST /api/scan/addRepo` — Add a GitHub repository (`{ url: "https://github.com/owner/repo" }`) and trigger a background scan
 - `GET /api/scan/fetchRepos` — List all repositories for the authenticated user
 - `POST /api/scan/refreshRepo/:repoId` — Trigger a background refresh scan to fetch new commits and update vulnerabilities
+- `DELETE /api/scan/:repoId` — Soft-delete a repository; its scans and findings are retained, but it no longer appears or can be accessed through normal repo endpoints
 
 ### Vulnerability (`/api/vulnerability`)
 - `GET /api/vulnerability/show/:repoId` — List all vulnerabilities (open + ignored) for a repository
 - `GET /api/vulnerability/filter/:repoId` — Filter vulnerabilities by `status`, `severity`, `ecosystem`, `hasFix`, `direct`, `q`, `sort`, `order`, `page`, `limit`
 - `GET /api/vulnerability/:findingId` — Get full details for a single vulnerability
 - `PATCH /api/vulnerability/:findingId` — Update status to `ignored` (requires `reason` >= 5 chars) or `open`
+- `GET /api/vulnerability/export/:repoId?format=json|pdf` — Download all saved vulnerabilities in a report signed with RSA-SHA256 (`json` is the default); PDF embeds the same signature over the JSON report payload
+
+### Audit (`/api/audit`)
+- `GET /api/audit?page=1&limit=50` — Admin-only, paginated append-only activity log
+
+### Server-side roles
+- **viewer** (default): read their own repositories, findings, and SBOMs; export signed vulnerability reports.
+- **analyst**: viewer access plus add, refresh, and soft-delete their own repositories and change finding status.
+- **admin**: system-wide repository/finding access, all analyst actions, user role management, and audit-log access.
+
+Role is loaded from MongoDB on every authenticated request. To bootstrap the first administrator, register the account and promote it directly in MongoDB once:
+
+```bash
+mongosh securebuild --eval 'db.users.updateOne({ email: "admin@example.com" }, { $set: { role: "admin" } })'
+```
+
+Afterward, use the admin-only role endpoint to grant analyst or admin roles. Public registration never accepts a role. An administrator cannot demote themselves if they are the last admin.
+
+Generate and configure an RSA private key out of band. Set `REPORT_SIGNING_PRIVATE_KEY` to the PEM contents (dotenv supports a quoted multiline value); do not put production keys in the repository. JSON reports contain `{ report, signature: { algorithm, keyId, value } }`. The PDF displays that signature and embeds the exact signed JSON payload as `vulnerability-report.json`. Verify the Base64 signature with the matching public key using RSA-SHA256 over UTF-8 `JSON.stringify(report)`. If the signing key is not configured, exports fail with `503 SIGNING_UNAVAILABLE`.
+
+The audit log records repo creation/refresh/removal, vulnerability status changes, signed report exports, and role changes. Audit entries are append-only through the application model and are readable only by admins. Soft-deleted repos use `deletedAt`; their associated scan data remains in MongoDB.
 

@@ -33,11 +33,18 @@ const repoSchema = new mongoose.Schema(
       enum: ['idle', 'scanning', 'error'],
       default: 'idle',
     },
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true },
 );
 
 // One user cannot add the same repo URL twice
-repoSchema.index({ owner: 1, url: 1 }, { unique: true });
+repoSchema.index(
+  { owner: 1, url: 1 },
+  { unique: true, partialFilterExpression: { deletedAt: null } },
+);
 
 module.exports = mongoose.model('Repo', repoSchema);

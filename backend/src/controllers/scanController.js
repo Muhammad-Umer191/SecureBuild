@@ -1,6 +1,7 @@
 const ApiError = require('../utils/ApiError');
 const scanQueries = require('../queries/scanQueries');
 const { dispatchScanJob } = require('../worker');
+const { appendAuditLog } = require('../services/auditLog');
 
 /**
  * POST /api/scan/addRepo
@@ -23,7 +24,6 @@ exports.addRepo = async (req, res, next) => {
       name,
       status: 'scanning',
     });
-
     const scan = await scanQueries.createScan({
       repo: repo._id,
       status: 'queued',
@@ -31,6 +31,14 @@ exports.addRepo = async (req, res, next) => {
 
     repo.lastScan = scan._id;
     await repo.save();
+    await appendAuditLog({
+      actor: req.user._id,
+      actorRole: req.user.role,
+      action: 'repo.create',
+      resourceType: 'repo',
+      resourceId: repo._id.toString(),
+      details: { name: repo.name },
+    });
 
     dispatchScanJob({
       mode: 'scan',
@@ -46,12 +54,33 @@ exports.addRepo = async (req, res, next) => {
 };
 
 /**
+ * DELETE /api/scan/:repoId
+ * Soft-deletes a repository while retaining its scan history for auditing.
+ */
+exports.removeRepo = async (req, res, next) => {
+  try {
+    const repo = await scanQueries.softDeleteRepo(req.repo);
+    await appendAuditLog({
+      actor: req.user._id,
+      actorRole: req.user.role,
+      action: 'repo.soft_delete',
+      resourceType: 'repo',
+      resourceId: repo._id.toString(),
+      details: { name: repo.name },
+    });
+    return res.json({ message: 'Repository removed', repo: { id: repo._id, deletedAt: repo.deletedAt } });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+/**
  * GET /api/scan/fetchRepos
  * Gets all repositories from the DB for the authenticated user.
  */
 exports.fetchRepos = async (req, res, next) => {
   try {
-    const repos = await scanQueries.findReposByOwner(req.user._id);
+    const repos = await scanQueries.findReposByOwner(req.user._id, req.user.role === 'admin');
     return res.json({ items: repos });
   } catch (err) {
     return next(err);
@@ -77,6 +106,13 @@ exports.refreshRepo = async (req, res, next) => {
     req.repo.status = 'scanning';
     req.repo.lastScan = scan._id;
     await req.repo.save();
+    await appendAuditLog({
+      actor: req.user._id,
+      actorRole: req.user.role,
+      action: 'repo.refresh',
+      resourceType: 'repo',
+      resourceId: req.repo._id.toString(),
+    });
 
     dispatchScanJob({
       mode: 'refresh',

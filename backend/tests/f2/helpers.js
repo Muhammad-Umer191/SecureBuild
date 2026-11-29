@@ -9,23 +9,27 @@ const { User, Repo, Scan, Finding, Component } = require('../../src/models');
 function useDatabase() {
   let mongod;
   beforeAll(async () => {
-    mongod = await MongoMemoryServer.create();
-    await mongoose.connect(mongod.getUri());
+    if (mongoose.connection.readyState === 0) {
+      mongod = await MongoMemoryServer.create();
+      await mongoose.connect(mongod.getUri());
+    }
     await Promise.all(Object.values(mongoose.models).map((m) => m.syncIndexes()));
   }, 120000);
   afterEach(async () => {
     await Promise.all(Object.values(mongoose.connection.collections).map((c) => c.deleteMany({})));
   });
   afterAll(async () => {
-    await mongoose.disconnect();
-    if (mongod) await mongod.stop();
+    if (mongod) {
+      await mongoose.disconnect();
+      await mongod.stop();
+    }
   });
 }
 
 let userSeq = 0;
 async function makeUser() {
   userSeq += 1;
-  const user = await User.create({ email: `user${userSeq}@example.test`, password: 'password123', name: `User ${userSeq}` });
+  const user = await User.create({ email: `user${userSeq}@example.test`, password: 'password123', name: `User ${userSeq}`, role: 'analyst' });
   const token = jwt.sign({ sub: String(user._id) }, config.jwt.secret, { expiresIn: '1h' });
   return { user, auth: { Authorization: `Bearer ${token}` } };
 }

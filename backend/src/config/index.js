@@ -14,6 +14,11 @@ module.exports = {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   },
 
+  reportSigning: {
+    privateKey: (process.env.REPORT_SIGNING_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
+    keyId: process.env.REPORT_SIGNING_KEY_ID || 'default',
+  },
+
   redis: {
     url: process.env.REDIS_URL || 'redis://localhost:6379',
   },
