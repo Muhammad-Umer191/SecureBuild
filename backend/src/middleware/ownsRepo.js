@@ -5,11 +5,12 @@ const ApiError = require('../utils/ApiError');
 
 async function ownsRepo(req, _res, next) {
   try {
-    const repo = await Repo.findOne({ _id: req.params.repoId, deletedAt: null });
+    const repo = await Repo.findOne({ _id: req.params.repoId, deletedAt: null }).populate('organization', 'members');
     if (!repo) {
       throw new ApiError(404, 'NOT_FOUND', 'Repository not found');
     }
-    if (req.user.role !== 'admin' && repo.owner.toString() !== req.user._id.toString()) {
+    const orgMember = repo.organization?.members?.some((m) => m.user.toString() === req.user._id.toString());
+    if (req.user.role !== 'admin' && repo.owner.toString() !== req.user._id.toString() && !orgMember) {
       throw new ApiError(404, 'NOT_FOUND', 'Repository not found');
     }
     req.repo = repo;

@@ -7,10 +7,11 @@ import './AddRepoModal.css';
  * Modal dialog for adding a GitHub repository to the dashboard.
  * Props: onClose(), onAdded(newRepo)
  */
-export default function AddRepoModal({ onClose, onAdded }) {
+export default function AddRepoModal({ onClose, onAdded, organizations = [] }) {
   const titleId = useId();
   const inputRef = useRef(null);
   const [url, setUrl] = useState('');
+  const [organizationId, setOrganizationId] = useState(organizations[0]?.id || '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -39,7 +40,7 @@ export default function AddRepoModal({ onClose, onAdded }) {
 
     setSubmitting(true);
     try {
-      const repo = await addRepo({ url: check.normalizedUrl });
+      const repo = await addRepo({ url: check.normalizedUrl, organizationId });
       onAdded(repo);
     } catch (err) {
       setError(err?.message || 'Could not add repository.');
@@ -76,6 +77,12 @@ export default function AddRepoModal({ onClose, onAdded }) {
           </p>
 
           <div className="modal__field">
+            <label htmlFor="repo-organization">Organization</label>
+            <select id="repo-organization" value={organizationId} onChange={(e) => setOrganizationId(e.target.value)} required>
+              {organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
+            </select>
+          </div>
+          <div className="modal__field">
             <label htmlFor="repo-url-input">GitHub repository URL</label>
             <input
               ref={inputRef}
@@ -98,7 +105,7 @@ export default function AddRepoModal({ onClose, onAdded }) {
             <button type="button" className="btn" onClick={onClose} disabled={submitting}>
               Cancel
             </button>
-            <button type="submit" className="btn btn--primary" disabled={submitting}>
+            <button type="submit" className="btn btn--primary" disabled={submitting || !organizationId}>
               {submitting ? 'Adding...' : 'Add repository'}
             </button>
           </div>

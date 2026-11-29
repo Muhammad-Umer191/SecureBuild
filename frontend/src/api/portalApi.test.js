@@ -88,7 +88,7 @@ describe('portal API clients (live backend routes)', () => {
     const listed = await listRepos();
     expect(listed.items[0]).toMatchObject({ id: 'r1', lastScan: { id: 's0', status: 'completed' } });
 
-    const added = await addRepo({ url: 'https://github.com/acme/new' });
+    const added = await addRepo({ url: 'https://github.com/acme/new', organizationId: 'a'.repeat(24) });
     expect(added).toMatchObject({ id: 'r2', lastScan: { id: 's1', status: 'queued' } });
 
     const scan = await triggerScan('r2');

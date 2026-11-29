@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { USE_FAKE_API } from './client.js';
 import { getFinding, listFindings, toFinding, updateFinding } from './findings.js';
 import { exportSbom, listComponents } from './components.js';
+import { approveOrganizationEmail, createOrganization, joinOrganization, listAvailableOrganizations, listOrganizations } from './organizations.js';
+import { addRepo } from './repos.js';
 
 const json = (body, init = {}) => new Response(JSON.stringify(body), {
   status: 200, headers: { 'Content-Type': 'application/json' }, ...init,
@@ -77,6 +79,32 @@ describe.skipIf(USE_FAKE_API)('F2 API modules against the real backend', () => {
   it('turns backend errors into ApiError with the code', async () => {
     fetchMock.mockResolvedValue(json({ error: { code: 'NOT_FOUND', message: 'Vulnerability not found' } }, { status: 404 }));
     await expect(getFinding('nope')).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+  });
+
+  it('calls organization endpoints and preserves their response shapes', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json({ items: [{ id: 'o1', name: 'Acme', role: 'admin' }] }))
+      .mockResolvedValueOnce(json({ items: [{ id: 'o2', name: 'Approved Org' }] }))
+      .mockResolvedValueOnce(json({ organization: { id: 'o3', name: 'New Org', role: 'admin' } }, { status: 201 }))
+      .mockResolvedValueOnce(json({ message: 'Email approved', email: 'member@example.test' }))
+      .mockResolvedValueOnce(json({ organization: { id: 'o2', name: 'Approved Org', role: 'viewer' } }));
+    await expect(listOrganizations()).resolves.toEqual([{ id: 'o1', name: 'Acme', role: 'admin' }]);
+    await expect(listAvailableOrganizations()).resolves.toEqual([{ id: 'o2', name: 'Approved Org' }]);
+    await expect(createOrganization('New Org')).resolves.toMatchObject({ id: 'o3', role: 'admin' });
+    await approveOrganizationEmail('o3', 'member@example.test', 'viewer');
+    await expect(joinOrganization('o2')).resolves.toMatchObject({ id: 'o2', role: 'viewer' });
+    expect(fetchMock.mock.calls.map(([url, init]) => [init?.method || 'GET', url])).toEqual([
+      ['GET', '/api/organizations'],
+      ['GET', '/api/organizations/available'],
+      ['POST', '/api/organizations'],
+      ['POST', '/api/organizations/o3/approve'],
+      ['POST', '/api/organizations/o2/join'],
+    ]);
+  });
+
+  it('rejects adding a repository without a valid selected organization before making a request', async () => {
+    await expect(addRepo({ url: 'https://github.com/acme/app' })).rejects.toMatchObject({ code: 'ORG_REQUIRED', status: 400 });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

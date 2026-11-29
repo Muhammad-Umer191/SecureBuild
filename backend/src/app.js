@@ -6,6 +6,7 @@ const morgan = require('morgan');
 const config = require('./config');
 
 const authRoutes = require('./routes/authRoutes');
+const organizationRoutes = require('./routes/organizationRoutes');
 const scanRoutes = require('./routes/scanRoutes');
 const vulnerabilityRoutes = require('./routes/vulnerabilityRoutes');
 const cveRoutes = require('./routes/cveRoutes');
@@ -30,6 +31,7 @@ app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 
 // ── Routes ─────────────────────────────────────────────
 app.use('/api/auth', authRoutes);
+app.use('/api/organizations', organizationRoutes);
 app.use('/api/scan', scanRoutes);
 app.use('/api/vulnerability', vulnerabilityRoutes);
 app.use('/api/cve', cveRoutes);

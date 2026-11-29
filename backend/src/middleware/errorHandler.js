@@ -4,6 +4,14 @@ const ApiError = require('../utils/ApiError');
 
 // eslint-disable-next-line no-unused-vars
 function errorHandler(err, _req, res, _next) {
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Request body contains invalid JSON' } });
+  }
+
+  if (err.name === 'CastError') {
+    return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid resource ID' } });
+  }
+
   // Mongoose validation error
   if (err.name === 'ValidationError') {
     const messages = Object.values(err.errors).map((e) => e.message);

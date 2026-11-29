@@ -26,7 +26,7 @@ exports.register = async (req, res, next) => {
 
     return res.status(201).json({
       token,
-      user: { id: user._id, name: user.name, email: user.email, role: user.role },
+      user: { id: user._id, name: user.name, email: user.email, role: user.role, organizations: user.organizations || [] },
     });
   } catch (err) {
     return next(err);
@@ -46,7 +46,7 @@ exports.login = async (req, res, next) => {
     const token = signToken(user._id);
     return res.json({
       token,
-      user: { id: user._id, name: user.name, email: user.email, role: user.role },
+      user: { id: user._id, name: user.name, email: user.email, role: user.role, organizations: user.organizations || [] },
     });
   } catch (err) {
     return next(err);
@@ -73,7 +73,7 @@ exports.changePassword = async (req, res, next) => {
 /** GET /api/auth/me */
 exports.me = async (req, res) => {
   return res.json({
-    user: { id: req.user._id, name: req.user.name, email: req.user.email, role: req.user.role },
+    user: { id: req.user._id, name: req.user.name, email: req.user.email, role: req.user.role, organizations: req.user.organizations || [] },
   });
 };
 

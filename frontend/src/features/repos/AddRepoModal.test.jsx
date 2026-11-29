@@ -5,13 +5,14 @@ import AddRepoModal from './AddRepoModal.jsx';
 import * as reposApi from '../../api/repos.js';
 
 describe('AddRepoModal', () => {
+  const organizations = [{ id: 'a'.repeat(24), name: 'Acme' }];
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
   it('rejects non-GitHub URLs locally before calling addRepo', async () => {
     const addSpy = vi.spyOn(reposApi, 'addRepo');
-    render(<AddRepoModal onClose={vi.fn()} onAdded={vi.fn()} />);
+    render(<AddRepoModal onClose={vi.fn()} onAdded={vi.fn()} organizations={organizations} />);
 
     await userEvent.type(screen.getByLabelText('GitHub repository URL'), 'https://gitlab.com/acme/app');
     await userEvent.click(screen.getByRole('button', { name: 'Add repository' }));
@@ -25,11 +26,11 @@ describe('AddRepoModal', () => {
     const addSpy = vi.spyOn(reposApi, 'addRepo').mockResolvedValue(created);
     const onAdded = vi.fn();
 
-    render(<AddRepoModal onClose={vi.fn()} onAdded={onAdded} />);
+    render(<AddRepoModal onClose={vi.fn()} onAdded={onAdded} organizations={organizations} />);
     await userEvent.type(screen.getByLabelText('GitHub repository URL'), 'https://github.com/acme/app/');
     await userEvent.click(screen.getByRole('button', { name: 'Add repository' }));
 
-    expect(addSpy).toHaveBeenCalledWith({ url: 'https://github.com/acme/app' });
+    expect(addSpy).toHaveBeenCalledWith({ url: 'https://github.com/acme/app', organizationId: organizations[0].id });
     await waitFor(() => expect(onAdded).toHaveBeenCalledWith(created));
   });
 });

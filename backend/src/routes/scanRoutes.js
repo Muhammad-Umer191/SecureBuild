@@ -10,9 +10,9 @@ const router = Router();
 
 router.use(authenticate);
 
-router.post('/addRepo', authorizeRole('admin', 'analyst'), validate(schemas.addRepo), ctrl.addRepo);
+router.post('/addRepo', validate(schemas.addRepo), ctrl.addRepo);
 router.get('/fetchRepos', ctrl.fetchRepos);
-router.post('/refreshRepo/:repoId', authorizeRole('admin', 'analyst'), ownsRepo, ctrl.refreshRepo);
-router.delete('/:repoId', authorizeRole('admin', 'analyst'), ownsRepo, ctrl.removeRepo);
+router.post('/refreshRepo/:repoId', ownsRepo, authorizeRole('admin', 'analyst'), ctrl.refreshRepo);
+router.delete('/:repoId', ownsRepo, authorizeRole('admin', 'analyst'), ctrl.removeRepo);
 
 module.exports = router;

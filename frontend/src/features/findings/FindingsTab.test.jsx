@@ -53,7 +53,7 @@ describe('FindingsTab', () => {
     render(<FindingsTab repoId="r1" statusFilter="open" onOpenFinding={vi.fn()} />);
     await screen.findByText('GHSA-jf85-cpcp-j695');
 
-    await userEvent.click(screen.getByRole('listitem', { name: /Critical/i }));
+    await userEvent.click(screen.getByText('Critical', { selector: '.muted' }));
     await waitFor(() =>
       expect(spy).toHaveBeenLastCalledWith(
         'r1',

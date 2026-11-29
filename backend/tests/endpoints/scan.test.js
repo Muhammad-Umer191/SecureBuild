@@ -31,6 +31,7 @@ jest.mock('../../src/worker/index', () => ({
 
 // ── helper: register and return a token ─────────────────────────────────────
 let userCount = 0;
+const organizationByToken = new Map();
 async function getToken() {
   userCount += 1;
   const email = `scan_user_${userCount}_${Date.now()}@test.com`;
@@ -38,8 +39,17 @@ async function getToken() {
     .send({ name: 'Scan User', email, password: 'Password1!' });
   const { User } = require('../../src/models');
   await User.updateOne({ _id: res.body.user.id }, { $set: { role: 'analyst' } });
+  const { Organization } = require('../../src/models');
+  const organization = await Organization.create({
+    name: `Scan org ${userCount}`,
+    createdBy: res.body.user.id,
+    members: [{ user: res.body.user.id, role: 'analyst' }],
+  });
+  await User.updateOne({ _id: res.body.user.id }, { $addToSet: { organizations: organization._id } });
+  organizationByToken.set(res.body.token, String(organization._id));
   return res.body.token;
 }
+const repoBody = (token, url) => ({ url, organizationId: organizationByToken.get(token) });
 
 // ── POST /api/scan/addRepo ───────────────────────────────────────────────────
 describe('Scan – POST /api/scan/addRepo', () => {
@@ -47,7 +57,7 @@ describe('Scan – POST /api/scan/addRepo', () => {
     const token = await getToken();
     const res = await request(app).post('/api/scan/addRepo')
       .set('Authorization', `Bearer ${token}`)
-      .send({ url: 'https://github.com/acme/my-repo' });
+      .send(repoBody(token, 'https://github.com/acme/my-repo'));
 
     expect(res.status).toBe(201);
     expect(res.body.repo.name).toBe('acme/my-repo');
@@ -59,19 +69,31 @@ describe('Scan – POST /api/scan/addRepo', () => {
     const token = await getToken();
     const res = await request(app).post('/api/scan/addRepo')
       .set('Authorization', `Bearer ${token}`)
-      .send({ url: 'https://gitlab.com/acme/my-repo' });
+      .send(repoBody(token, 'https://gitlab.com/acme/my-repo'));
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('requires a valid organization membership when adding a repository', async () => {
+    const token = await getToken();
+    const missing = await request(app).post('/api/scan/addRepo').set('Authorization', `Bearer ${token}`)
+      .send({ url: 'https://github.com/acme/no-org' });
+    expect(missing.status).toBe(400);
+    expect(missing.body.error.code).toBe('VALIDATION_ERROR');
+    const forbidden = await request(app).post('/api/scan/addRepo').set('Authorization', `Bearer ${token}`)
+      .send({ url: 'https://github.com/acme/wrong-org', organizationId: 'aaaaaaaaaaaaaaaaaaaaaaaa' });
+    expect(forbidden.status).toBe(403);
+    expect(forbidden.body.error.code).toBe('ORG_ACCESS_DENIED');
   });
 
   it('rejects a duplicate repo for the same user', async () => {
     const token = await getToken();
     await request(app).post('/api/scan/addRepo')
       .set('Authorization', `Bearer ${token}`)
-      .send({ url: 'https://github.com/acme/dup-repo' });
+      .send(repoBody(token, 'https://github.com/acme/dup-repo'));
     const res = await request(app).post('/api/scan/addRepo')
       .set('Authorization', `Bearer ${token}`)
-      .send({ url: 'https://github.com/acme/dup-repo' });
+      .send(repoBody(token, 'https://github.com/acme/dup-repo'));
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('DUPLICATE');
   });
@@ -91,10 +113,10 @@ describe('Scan – GET /api/scan/fetchRepos', () => {
 
     await request(app).post('/api/scan/addRepo')
       .set('Authorization', `Bearer ${t1}`)
-      .send({ url: 'https://github.com/user1/repo-a' });
+      .send(repoBody(t1, 'https://github.com/user1/repo-a'));
     await request(app).post('/api/scan/addRepo')
       .set('Authorization', `Bearer ${t2}`)
-      .send({ url: 'https://github.com/user2/repo-b' });
+      .send(repoBody(t2, 'https://github.com/user2/repo-b'));
 
     const res = await request(app).get('/api/scan/fetchRepos')
       .set('Authorization', `Bearer ${t1}`);
@@ -115,7 +137,7 @@ describe('Scan – POST /api/scan/refreshRepo/:repoId', () => {
     const token = await getToken();
     const add = await request(app).post('/api/scan/addRepo')
       .set('Authorization', `Bearer ${token}`)
-      .send({ url: 'https://github.com/acme/refresh-repo' });
+      .send(repoBody(token, 'https://github.com/acme/refresh-repo'));
 
     // Wait briefly for the mock worker to mark it idle
     await new Promise((r) => setTimeout(r, 50));
@@ -137,7 +159,7 @@ describe('Scan – POST /api/scan/refreshRepo/:repoId', () => {
     const token = await getToken();
     const add = await request(app).post('/api/scan/addRepo')
       .set('Authorization', `Bearer ${token}`)
-      .send({ url: 'https://github.com/acme/busy-repo' });
+      .send(repoBody(token, 'https://github.com/acme/busy-repo'));
 
     // Keep it in 'scanning' state (mockImplementationOnce skips auto-completing)
     const res = await request(app).post(`/api/scan/refreshRepo/${add.body.repo._id}`)
@@ -151,7 +173,7 @@ describe('Scan – POST /api/scan/refreshRepo/:repoId', () => {
     const t2 = await getToken();
     const add = await request(app).post('/api/scan/addRepo')
       .set('Authorization', `Bearer ${t1}`)
-      .send({ url: 'https://github.com/user1/secret-repo' });
+      .send(repoBody(t1, 'https://github.com/user1/secret-repo'));
 
     const res = await request(app).post(`/api/scan/refreshRepo/${add.body.repo._id}`)
       .set('Authorization', `Bearer ${t2}`);

@@ -8,6 +8,7 @@ const repoSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    organization: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', index: true, default: null },
     url: {
       type: String,
       required: true,

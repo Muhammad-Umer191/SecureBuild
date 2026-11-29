@@ -74,7 +74,7 @@ describe('backend security features', () => {
 
     const repo = await seedRepo(viewer.userId);
     expect((await request(app).post('/api/scan/addRepo').set(viewer.auth)
-      .send({ url: 'https://github.com/acme/new-repo' })).status).toBe(403);
+      .send({ url: 'https://github.com/acme/new-repo', organizationId: 'a'.repeat(24) })).status).toBe(403);
     expect((await request(app).patch(`/api/vulnerability/${repo.finding._id}`).set(viewer.auth)
       .send({ status: 'ignored', reason: 'Reviewed by team' })).status).toBe(403);
 
@@ -133,6 +133,12 @@ describe('backend security features', () => {
     const analyst = await register();
     await User.updateOne({ _id: analyst.userId }, { $set: { role: 'analyst' } });
     const { repo, finding } = await seedRepo(analyst.userId);
+    const organization = await require('../../src/models').Organization.create({
+      name: `Feature org ${counter}`,
+      createdBy: analyst.userId,
+      members: [{ user: analyst.userId, role: 'analyst' }],
+    });
+    await User.updateOne({ _id: analyst.userId }, { $addToSet: { organizations: organization._id } });
 
     const removed = await request(app).delete(`/api/scan/${repo._id}`).set(analyst.auth);
     expect(removed.status).toBe(200);
@@ -143,7 +149,7 @@ describe('backend security features', () => {
     expect((await request(app).get(`/api/vulnerability/show/${repo._id}`).set(analyst.auth)).status).toBe(404);
 
     const addedAgain = await request(app).post('/api/scan/addRepo').set(analyst.auth)
-      .send({ url: repo.url });
+      .send({ url: repo.url, organizationId: String(organization._id) });
     expect(addedAgain.status).toBe(201);
   });
 });

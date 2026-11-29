@@ -63,11 +63,17 @@ export async function listRepos() {
 }
 
 /** POST /scan/addRepo -> normalized repo (with queued lastScan) */
-export async function addRepo({ url }) {
-  if (USE_FAKE_API) return (await fake()).addRepo({ url });
+export async function addRepo({ url, organizationId }) {
+  if (USE_FAKE_API) return (await fake()).addRepo({ url, organizationId });
+  if (!organizationId || !/^[a-f\d]{24}$/i.test(String(organizationId))) {
+    const error = new Error('Choose an organization before adding a repository.');
+    error.code = 'ORG_REQUIRED';
+    error.status = 400;
+    throw error;
+  }
   const data = await request('/scan/addRepo', {
     method: 'POST',
-    body: { url: String(url || '').trim() },
+    body: { url: String(url || '').trim(), organizationId },
   });
   return toRepo(data?.repo || data, data?.scan || null);
 }

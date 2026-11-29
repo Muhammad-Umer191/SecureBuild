@@ -8,7 +8,7 @@ const fs = require('fs/promises');
 const os = require('os');
 const request = require('supertest');
 const app = require('../../src/app');
-const { Repo, Scan, Finding, Component } = require('../../src/models');
+const { Repo, Scan, Finding, Component, User, Organization } = require('../../src/models');
 const scannerService = require('../../src/services/scannerService');
 const { createMemoryCache } = require('../../src/services/osv');
 const { fakeOsvClient, SHA } = require('../services/scan/fakes');
@@ -66,6 +66,8 @@ async function makeTempRepo(files) {
 }
 
 describe('SecureBuild End-to-End API & Service Integration', () => {
+  const orgByToken = new Map();
+  const repoRequest = (token, url) => ({ url, organizationId: orgByToken.get(token) });
   // ── 1. Health ───────────────────────────────────────────────────────────────
   describe('GET /api/health', () => {
     it('returns 200 ok', async () => {
@@ -191,8 +193,14 @@ describe('SecureBuild End-to-End API & Service Integration', () => {
       const res = await request(app)
         .post('/api/auth/register')
         .send({ name: `User ${suffix}`, email: `scan_${suffix}@securebuild.dev`, password: 'Password1!' });
-      const { User } = require('../../src/models');
       await User.updateOne({ _id: res.body.user.id }, { $set: { role: 'analyst' } });
+      const organization = await Organization.create({
+        name: `Endpoint org ${suffix}`,
+        createdBy: res.body.user.id,
+        members: [{ user: res.body.user.id, role: 'analyst' }],
+      });
+      await User.updateOne({ _id: res.body.user.id }, { $addToSet: { organizations: organization._id } });
+      orgByToken.set(res.body.token, String(organization._id));
       return res.body.token;
     }
 
@@ -208,7 +216,7 @@ describe('SecureBuild End-to-End API & Service Integration', () => {
       const badUrl = await request(app)
         .post('/api/scan/addRepo')
         .set('Authorization', `Bearer ${token}`)
-        .send({ url: 'https://gitlab.com/acme/demo' });
+        .send(repoRequest(token, 'https://gitlab.com/acme/demo'));
       logResult('POST /api/scan/addRepo (non-GitHub URL)', badUrl);
       expect(badUrl.status).toBe(400);
       expect(badUrl.body.error.code).toBe('VALIDATION_ERROR');
@@ -216,7 +224,7 @@ describe('SecureBuild End-to-End API & Service Integration', () => {
       const ok = await request(app)
         .post('/api/scan/addRepo')
         .set('Authorization', `Bearer ${token}`)
-        .send({ url: 'https://github.com/acme/demo' });
+        .send(repoRequest(token, 'https://github.com/acme/demo'));
       logResult('POST /api/scan/addRepo (valid)', ok);
       expect(ok.status).toBe(201);
       expect(ok.body.repo.name).toBe('acme/demo');
@@ -224,7 +232,7 @@ describe('SecureBuild End-to-End API & Service Integration', () => {
       const dup = await request(app)
         .post('/api/scan/addRepo')
         .set('Authorization', `Bearer ${token}`)
-        .send({ url: 'https://github.com/acme/demo' });
+        .send(repoRequest(token, 'https://github.com/acme/demo'));
       logResult('POST /api/scan/addRepo (duplicate)', dup);
       expect(dup.status).toBe(409);
       expect(dup.body.error.code).toBe('DUPLICATE');
@@ -237,7 +245,7 @@ describe('SecureBuild End-to-End API & Service Integration', () => {
       await request(app)
         .post('/api/scan/addRepo')
         .set('Authorization', `Bearer ${t1}`)
-        .send({ url: 'https://github.com/owner1/app1' });
+        .send(repoRequest(t1, 'https://github.com/owner1/app1'));
 
       const noAuth = await request(app).get('/api/scan/fetchRepos');
       logResult('GET /api/scan/fetchRepos (no token)', noAuth);
@@ -267,7 +275,7 @@ describe('SecureBuild End-to-End API & Service Integration', () => {
       const add = await request(app)
         .post('/api/scan/addRepo')
         .set('Authorization', `Bearer ${t1}`)
-        .send({ url: 'https://github.com/acme/refresh-target' });
+        .send(repoRequest(t1, 'https://github.com/acme/refresh-target'));
       const repoId = add.body.repo._id;
 
       // Immediately while status === 'scanning' -> 409

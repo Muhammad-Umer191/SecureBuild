@@ -13,6 +13,8 @@ import ScanHistoryTab from './features/scans/ScanHistoryTab.jsx';
 import { formatDateTime } from './lib/format.js';
 import { safeHttpUrl } from './lib/safeUrl.js';
 import './App.css';
+import OrganizationsPage from './features/organizations/OrganizationsPage.jsx';
+import { listOrganizations } from './api/organizations.js';
 
 const TABS = [
   { id: 'findings', label: 'Findings' },
@@ -24,6 +26,7 @@ const TABS = [
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'repos', label: 'Repositories' },
+  { id: 'organizations', label: 'Organizations' },
   { id: 'audit', label: 'Audit log', adminOnly: true },
 ];
 
@@ -43,6 +46,7 @@ export default function App() {
   const [busyAction, setBusyAction] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [organizations, setOrganizations] = useState([]);
 
   // Restore existing session if an sb_token is saved in localStorage.
   useEffect(() => {
@@ -78,6 +82,7 @@ export default function App() {
   useEffect(() => {
     if (authState.user) {
       loadRepos();
+      listOrganizations().then(setOrganizations).catch(() => setOrganizations([]));
     }
   }, [authState.user, loadRepos]);
 
@@ -151,8 +156,12 @@ export default function App() {
   }
 
   const user = authState.user;
-  const canEdit = user ? user.role === 'admin' || user.role === 'analyst' : false;
   const activeRepo = repoState.items.find((r) => r.id === activeRepoId) || null;
+  const activeOrganization = organizations.find((org) => org.id === String(activeRepo?.organization || ''));
+  const canManageAnyOrganization = organizations.some((org) => org.role === 'admin' || org.role === 'analyst');
+  const effectiveRole = activeOrganization?.role ||
+    (!activeRepo && organizations.length ? (canManageAnyOrganization ? 'analyst' : 'viewer') : user?.role);
+  const canEdit = user ? effectiveRole === 'admin' || effectiveRole === 'analyst' : false;
   const isScanning = Boolean(
     activeRepo &&
       (activeRepo.status === 'scanning' ||
@@ -311,7 +320,9 @@ export default function App() {
           </div>
         )}
 
-        {currentView === 'repos' ? (
+        {currentView === 'organizations' ? (
+          <OrganizationsPage onOrganizationsChanged={() => listOrganizations().then(setOrganizations)} />
+        ) : currentView === 'repos' ? (
           <main className="shell__content">
             <ReposPage
               repoState={repoState}
@@ -404,7 +415,7 @@ export default function App() {
       </div>
 
       {showAddRepo && (
-        <AddRepoModal onClose={() => setShowAddRepo(false)} onAdded={handleRepoAdded} />
+        <AddRepoModal onClose={() => setShowAddRepo(false)} onAdded={handleRepoAdded} organizations={organizations} />
       )}
 
       {openFindingId && (

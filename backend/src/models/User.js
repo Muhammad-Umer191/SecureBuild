@@ -29,6 +29,7 @@ const userSchema = new mongoose.Schema(
       default: 'viewer',
       required: true,
     },
+    organizations: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Organization' }],
   },
   { timestamps: true },
 );

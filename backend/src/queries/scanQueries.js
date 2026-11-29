@@ -1,17 +1,17 @@
 // scanQueries.js – all DB operations for the scan / repo layer.
 const { Repo, Scan, Finding, Component } = require('../models');
 
-async function createRepo({ owner, url, name, status = 'idle' }) {
-  return Repo.create({ owner, url, name, status });
+async function createRepo({ owner, organization, url, name, status = 'idle' }) {
+  return Repo.create({ owner, organization, url, name, status });
 }
 
 async function findRepoByOwnerAndUrl(owner, url) {
   return Repo.findOne({ owner, url, deletedAt: null });
 }
 
-async function findReposByOwner(owner, includeAll = false) {
+async function findReposByOwner(owner, includeAll = false, organizations = []) {
   const filter = { deletedAt: null };
-  if (!includeAll) filter.owner = owner;
+  if (!includeAll) filter.$or = [{ owner }, { organization: { $in: organizations } }];
   return Repo.find(filter)
     .sort({ createdAt: -1 })
     .populate('lastScan', 'status commitSha startedAt finishedAt findingsCount componentsCount');

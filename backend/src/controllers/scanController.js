@@ -2,6 +2,7 @@ const ApiError = require('../utils/ApiError');
 const scanQueries = require('../queries/scanQueries');
 const { dispatchScanJob } = require('../worker');
 const { appendAuditLog } = require('../services/auditLog');
+const { Organization } = require('../models');
 
 /**
  * POST /api/scan/addRepo
@@ -12,6 +13,12 @@ exports.addRepo = async (req, res, next) => {
     const normalizedUrl = req.body.url.replace(/\/+$/, '');
     const parts = new URL(normalizedUrl).pathname.replace(/^\/|\/$/g, '').split('/');
     const name = `${parts[0]}/${parts[1]}`;
+    const organization = await Organization.findOne({ _id: req.body.organizationId, 'members.user': req.user._id });
+    if (!organization) throw new ApiError(403, 'ORG_ACCESS_DENIED', 'Join an organization before adding a repository');
+    const membership = organization.members.find((member) => member.user.toString() === req.user._id.toString());
+    if (!membership || !['admin', 'analyst'].includes(membership.role)) {
+      throw new ApiError(403, 'ROLE_FORBIDDEN', 'An organization analyst or admin is required to add a repository');
+    }
 
     const existing = await scanQueries.findRepoByOwnerAndUrl(req.user._id, normalizedUrl);
     if (existing) {
@@ -20,6 +27,7 @@ exports.addRepo = async (req, res, next) => {
 
     const repo = await scanQueries.createRepo({
       owner: req.user._id,
+      organization: organization._id,
       url: normalizedUrl,
       name,
       status: 'scanning',
@@ -80,7 +88,7 @@ exports.removeRepo = async (req, res, next) => {
  */
 exports.fetchRepos = async (req, res, next) => {
   try {
-    const repos = await scanQueries.findReposByOwner(req.user._id, req.user.role === 'admin');
+    const repos = await scanQueries.findReposByOwner(req.user._id, req.user.role === 'admin', req.user.organizations || []);
     return res.json({ items: repos });
   } catch (err) {
     return next(err);

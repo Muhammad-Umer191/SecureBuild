@@ -1,7 +1,7 @@
 const { User } = require('../models');
 
 async function findUserByEmail(email, includePassword = false) {
-  const query = User.findOne({ email });
+  const query = User.findOne({ email: String(email || '').trim().toLowerCase() });
   if (includePassword) query.select('+password');
   return query;
 }
