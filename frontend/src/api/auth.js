@@ -14,6 +14,7 @@ export function normalizeUser(raw) {
     id: String(raw.id ?? raw._id ?? ''),
     role: raw.role || 'analyst',
     organizations: Array.isArray(raw.organizations) ? raw.organizations : [],
+    activeOrganizationId: raw.activeOrganizationId ? String(raw.activeOrganizationId) : null,
   };
 }
 

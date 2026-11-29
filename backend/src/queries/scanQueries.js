@@ -17,6 +17,12 @@ async function findReposByOwner(owner, includeAll = false, organizations = []) {
     .populate('lastScan', 'status commitSha startedAt finishedAt findingsCount componentsCount');
 }
 
+async function findReposByOrganization(organization) {
+  return Repo.find({ organization, deletedAt: null })
+    .sort({ createdAt: -1 })
+    .populate('lastScan', 'status commitSha startedAt finishedAt findingsCount componentsCount');
+}
+
 async function softDeleteRepo(repo) {
   repo.deletedAt = new Date();
   await repo.save();
@@ -59,6 +65,7 @@ module.exports = {
   createRepo,
   findRepoByOwnerAndUrl,
   findReposByOwner,
+  findReposByOrganization,
   softDeleteRepo,
   createScan,
   replaceFindingsForScan,

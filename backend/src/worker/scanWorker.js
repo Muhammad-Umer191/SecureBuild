@@ -13,6 +13,7 @@ process.on('message', async (job) => {
   const scanQueries      = require('../queries/scanQueries');
   const { refreshComponentCounts } = require('../queries/componentQueries');
   const logger           = require('../utils/logger');
+  const { appendAuditLog } = require('../services/auditLog');
 
   const { mode, repoId, scanId, repoUrl } = job;
 
@@ -64,6 +65,21 @@ process.on('message', async (job) => {
 
     logger.info('[scanWorker] %s completed for %s — %d findings, %d components',
       mode, repo.name, findingsCount, componentsCount);
+    try {
+      const organization = repo.organization ? await require('../models').Organization.findById(repo.organization).select('members') : null;
+      const role = organization?.members.find((member) => String(member.user) === String(repo.owner))?.role;
+      await appendAuditLog({
+        actor: repo.owner,
+        actorRole: role || null,
+        organization: repo.organization,
+        action: 'repo.scan_complete',
+        resourceType: 'repo',
+        resourceId: String(repo._id),
+        details: { mode, findingsCount, componentsCount, commitSha: result.commitSha || null },
+      });
+    } catch (auditError) {
+      logger.warn('[scanWorker] could not append scan audit event: %s', auditError.message);
+    }
 
     await mongoose.disconnect();
     process.exit(0);
@@ -76,6 +92,22 @@ process.on('message', async (job) => {
       if (s) { s.status = 'failed'; s.error = err.message; s.finishedAt = new Date(); await s.save(); }
       const r = await R.findById(repoId);
       if (r) { r.status = 'error'; await r.save(); }
+      if (r) {
+        try {
+          const { appendAuditLog } = require('../services/auditLog');
+          const organization = r.organization ? await require('../models').Organization.findById(r.organization).select('members') : null;
+          const role = organization?.members.find((member) => String(member.user) === String(r.owner))?.role;
+          await appendAuditLog({
+            actor: r.owner,
+            actorRole: role || null,
+            organization: r.organization,
+            action: 'repo.scan_failed',
+            resourceType: 'repo',
+            resourceId: String(r._id),
+            details: { mode, error: err.message },
+          });
+        } catch (_) { /* audit failure must not mask scan failure */ }
+      }
       await mongoose2.disconnect();
     } catch (_) { /* ignore cleanup errors */ }
 

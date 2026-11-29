@@ -199,7 +199,7 @@ describe('SecureBuild End-to-End API & Service Integration', () => {
         createdBy: res.body.user.id,
         members: [{ user: res.body.user.id, role: 'analyst' }],
       });
-      await User.updateOne({ _id: res.body.user.id }, { $addToSet: { organizations: organization._id } });
+      await User.updateOne({ _id: res.body.user.id }, { $addToSet: { organizations: organization._id }, $set: { activeOrganization: organization._id } });
       orgByToken.set(res.body.token, String(organization._id));
       return res.body.token;
     }

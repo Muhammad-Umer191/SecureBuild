@@ -8,9 +8,17 @@ const PAGE_SIZE = 25;
 
 // Actions written by the backend's appendAuditLog calls.
 const ACTION_LABELS = {
+  'auth.login': 'Signed in',
+  'organization.create': 'Organization created',
+  'organization.member_approved': 'Member access approved',
+  'organization.join': 'Joined organization',
+  'organization.context_changed': 'Active organization changed',
   'repo.create': 'Repository added',
   'repo.refresh': 'Scan triggered',
+  'repo.scan_complete': 'Repository scan completed',
+  'repo.scan_failed': 'Repository scan failed',
   'repo.soft_delete': 'Repository removed',
+  'sbom.export': 'SBOM exported',
   'vulnerability.status_change': 'Finding status changed',
   'vulnerability_report.export': 'Report exported',
   'user.role_change': 'User role changed',
@@ -18,6 +26,7 @@ const ACTION_LABELS = {
 
 const ACTION_TONES = {
   'repo.soft_delete': 'danger',
+  'repo.scan_failed': 'danger',
   'user.role_change': 'warn',
 };
 
@@ -32,6 +41,16 @@ function describeDetails(entry) {
         .join(' · ');
     case 'user.role_change':
       return d.role ? `New role: ${d.role}` : '';
+    case 'organization.member_approved':
+      return [d.email, d.role].filter(Boolean).join(' · ');
+    case 'organization.join':
+      return d.role ? `Role: ${d.role}` : '';
+    case 'repo.scan_complete':
+      return `${d.findingsCount ?? 0} findings · ${d.componentsCount ?? 0} components`;
+    case 'repo.scan_failed':
+      return d.error || '';
+    case 'sbom.export':
+      return `${d.components ?? 0} components · ${d.vulnerabilities ?? 0} vulnerabilities`;
     default:
       return '';
   }
@@ -137,7 +156,7 @@ export default function AuditLogPage({ currentUser, repos = [] }) {
         <div>
           <h2 className="audit__title">Audit log</h2>
           <p className="muted audit__subtitle">
-            Append-only record of repository, finding and user actions · {state.total} total
+            Append-only record of organization, repository, finding and account events · {state.total} total
           </p>
         </div>
         <div className="audit__tools">

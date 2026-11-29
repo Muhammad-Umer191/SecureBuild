@@ -13,7 +13,10 @@ exports.addRepo = async (req, res, next) => {
     const normalizedUrl = req.body.url.replace(/\/+$/, '');
     const parts = new URL(normalizedUrl).pathname.replace(/^\/|\/$/g, '').split('/');
     const name = `${parts[0]}/${parts[1]}`;
-    const organization = await Organization.findOne({ _id: req.body.organizationId, 'members.user': req.user._id });
+    if (!req.user.activeOrganization || String(req.body.organizationId) !== String(req.user.activeOrganization)) {
+      throw new ApiError(403, 'ORG_CONTEXT_MISMATCH', 'Select this organization before adding its repository');
+    }
+    const organization = await Organization.findOne({ _id: req.user.activeOrganization, 'members.user': req.user._id });
     if (!organization) throw new ApiError(403, 'ORG_ACCESS_DENIED', 'Join an organization before adding a repository');
     const membership = organization.members.find((member) => member.user.toString() === req.user._id.toString());
     if (!membership || !['admin', 'analyst'].includes(membership.role)) {
@@ -41,7 +44,8 @@ exports.addRepo = async (req, res, next) => {
     await repo.save();
     await appendAuditLog({
       actor: req.user._id,
-      actorRole: req.user.role,
+      actorRole: membership.role,
+      organization: organization._id,
       action: 'repo.create',
       resourceType: 'repo',
       resourceId: repo._id.toString(),
@@ -70,7 +74,8 @@ exports.removeRepo = async (req, res, next) => {
     const repo = await scanQueries.softDeleteRepo(req.repo);
     await appendAuditLog({
       actor: req.user._id,
-      actorRole: req.user.role,
+      actorRole: req.repo.organization?.members?.find((member) => String(member.user) === String(req.user._id))?.role || req.user.role,
+      organization: req.repo.organization?._id || req.repo.organization,
       action: 'repo.soft_delete',
       resourceType: 'repo',
       resourceId: repo._id.toString(),
@@ -88,7 +93,9 @@ exports.removeRepo = async (req, res, next) => {
  */
 exports.fetchRepos = async (req, res, next) => {
   try {
-    const repos = await scanQueries.findReposByOwner(req.user._id, req.user.role === 'admin', req.user.organizations || []);
+    const repos = req.user.activeOrganization
+      ? await scanQueries.findReposByOrganization(req.user.activeOrganization)
+      : [];
     return res.json({ items: repos });
   } catch (err) {
     return next(err);
@@ -116,7 +123,8 @@ exports.refreshRepo = async (req, res, next) => {
     await req.repo.save();
     await appendAuditLog({
       actor: req.user._id,
-      actorRole: req.user.role,
+      actorRole: req.repo.organization?.members?.find((member) => String(member.user) === String(req.user._id))?.role || req.user.role,
+      organization: req.repo.organization?._id || req.repo.organization,
       action: 'repo.refresh',
       resourceType: 'repo',
       resourceId: req.repo._id.toString(),

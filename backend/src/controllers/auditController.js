@@ -5,8 +5,8 @@ exports.listAuditLog = async (req, res, next) => {
     const page = req.query.page;
     const limit = req.query.limit;
     const [items, total] = await Promise.all([
-      AuditLog.find().sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
-      AuditLog.countDocuments(),
+      AuditLog.find({ organization: req.organization._id }).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      AuditLog.countDocuments({ organization: req.organization._id }),
     ]);
     return res.json({ items, page, limit, total });
   } catch (err) {

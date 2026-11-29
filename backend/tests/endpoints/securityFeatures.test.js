@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const request = require('supertest');
 const app = require('../../src/app');
 const config = require('../../src/config');
-const { AuditLog, Finding, Repo, Scan, User } = require('../../src/models');
+const { AuditLog, Finding, Repo, Scan, User, Organization } = require('../../src/models');
 
 jest.mock('../../src/worker/index', () => ({
   dispatchScanJob: jest.fn(() => ({ on: jest.fn(), send: jest.fn(), unref: jest.fn() })),
@@ -87,6 +87,12 @@ describe('backend security features', () => {
     const admin = await register();
     const target = await register();
     await User.updateOne({ _id: admin.userId }, { $set: { role: 'admin' } });
+    const organization = await Organization.create({
+      name: `Audit org ${counter}`,
+      createdBy: admin.userId,
+      members: [{ user: admin.userId, role: 'admin' }],
+    });
+    await User.updateOne({ _id: admin.userId }, { $addToSet: { organizations: organization._id }, $set: { activeOrganization: organization._id } });
 
     const changed = await request(app).patch(`/api/auth/users/${target.userId}/role`)
       .set(admin.auth).send({ role: 'analyst' });
@@ -138,7 +144,7 @@ describe('backend security features', () => {
       createdBy: analyst.userId,
       members: [{ user: analyst.userId, role: 'analyst' }],
     });
-    await User.updateOne({ _id: analyst.userId }, { $addToSet: { organizations: organization._id } });
+    await User.updateOne({ _id: analyst.userId }, { $addToSet: { organizations: organization._id }, $set: { activeOrganization: organization._id } });
 
     const removed = await request(app).delete(`/api/scan/${repo._id}`).set(analyst.auth);
     expect(removed.status).toBe(200);

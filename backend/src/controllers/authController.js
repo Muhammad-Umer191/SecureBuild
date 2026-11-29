@@ -3,6 +3,7 @@ const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const authQueries = require('../queries/authQueries');
 const { User } = require('../models');
+const { Organization } = require('../models');
 const { appendAuditLog } = require('../services/auditLog');
 
 function signToken(userId) {
@@ -44,9 +45,12 @@ exports.login = async (req, res, next) => {
     }
 
     const token = signToken(user._id);
+    const activeOrganization = user.activeOrganization ? await Organization.findById(user.activeOrganization).select('members') : null;
+    const activeMembership = activeOrganization?.members.find((member) => String(member.user) === String(user._id));
+    await appendAuditLog({ actor: user._id, actorRole: activeMembership?.role || user.role, organization: activeMembership ? activeOrganization._id : null, action: 'auth.login', resourceType: 'user', resourceId: String(user._id) });
     return res.json({
       token,
-      user: { id: user._id, name: user.name, email: user.email, role: user.role, organizations: user.organizations || [] },
+      user: { id: user._id, name: user.name, email: user.email, role: activeMembership?.role || user.role, organizations: user.organizations || [], activeOrganizationId: user.activeOrganization || null },
     });
   } catch (err) {
     return next(err);
@@ -72,8 +76,10 @@ exports.changePassword = async (req, res, next) => {
 
 /** GET /api/auth/me */
 exports.me = async (req, res) => {
+  const activeOrganization = req.user.activeOrganization ? await Organization.findById(req.user.activeOrganization).select('members') : null;
+  const activeMembership = activeOrganization?.members.find((member) => String(member.user) === String(req.user._id));
   return res.json({
-    user: { id: req.user._id, name: req.user.name, email: req.user.email, role: req.user.role, organizations: req.user.organizations || [] },
+    user: { id: req.user._id, name: req.user.name, email: req.user.email, role: activeMembership?.role || req.user.role, organizations: req.user.organizations || [], activeOrganizationId: req.user.activeOrganization || null },
   });
 };
 
@@ -92,6 +98,7 @@ exports.updateRole = async (req, res, next) => {
     await appendAuditLog({
       actor: req.user._id,
       actorRole: req.user.role,
+      organization: req.user.activeOrganization,
       action: 'user.role_change',
       resourceType: 'user',
       resourceId: user._id.toString(),

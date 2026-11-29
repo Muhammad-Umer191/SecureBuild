@@ -9,3 +9,6 @@ export async function approveOrganizationEmail(id, email, role) {
 export async function joinOrganization(id) {
   return (await request(`/organizations/${encodeURIComponent(id)}/join`, { method: 'POST' })).organization;
 }
+export async function setActiveOrganization(id) {
+  return (await request('/organizations/active', { method: 'PATCH', body: { organizationId: id } })).organization;
+}

@@ -21,6 +21,7 @@ describe('Organization endpoints', () => {
     expect((await request(app).post('/api/organizations').send({ name: 'No auth' })).status).toBe(401);
     expect((await request(app).post(`/api/organizations/${'a'.repeat(24)}/approve`).send({ email: 'a@example.test' })).status).toBe(401);
     expect((await request(app).post(`/api/organizations/${'a'.repeat(24)}/join`)).status).toBe(401);
+    expect((await request(app).patch('/api/organizations/active').send({ organizationId: 'a'.repeat(24) })).status).toBe(401);
   });
 
   it('allows an admin to create an organization and returns the creator as its admin', async () => {
@@ -74,12 +75,13 @@ describe('Organization endpoints', () => {
     expect(join.status).toBe(200);
     expect(join.body.organization).toMatchObject({ id, name: 'Private Org', role: 'analyst' });
     expect((await request(app).get('/api/organizations').set(auth(member.token))).body.items)
-      .toEqual([{ id, name: 'Private Org', role: 'analyst' }]);
+      .toEqual([{ id, name: 'Private Org', role: 'analyst', active: true }]);
     const stored = await User.findById(member.id);
     expect(stored.organizations.map(String)).toContain(id);
     const repeatedJoin = await request(app).post(`/api/organizations/${id}/join`).set(auth(member.token));
     expect(repeatedJoin.status).toBe(200);
     expect((await Organization.findById(id)).members.filter((m) => String(m.user) === member.id)).toHaveLength(1);
+    expect((await request(app).get('/api/auth/me').set(auth(member.token))).body.user.activeOrganizationId).toBe(id);
   });
 
   it('allows only organization admins to approve emails and supports role changes by email', async () => {
@@ -153,6 +155,49 @@ describe('Organization endpoints', () => {
       expect(invalid.status).toBe(400);
       expect(invalid.body.error.code).toBe('VALIDATION_ERROR');
     }
+  });
+
+  it('lets members switch active organization and persists the selected role and context', async () => {
+    const user = await account();
+    const first = await request(app).post('/api/organizations').set(auth(user.token)).send({ name: 'First context' });
+    const second = await request(app).post('/api/organizations').set(auth(user.token)).send({ name: 'Second context' });
+    const switched = await request(app).patch('/api/organizations/active').set(auth(user.token))
+      .send({ organizationId: first.body.organization.id });
+    expect(switched.status).toBe(200);
+    expect(switched.body.organization).toMatchObject({ id: first.body.organization.id, role: 'admin', active: true });
+    const me = await request(app).get('/api/auth/me').set(auth(user.token));
+    expect(me.body.user.activeOrganizationId).toBe(first.body.organization.id);
+    expect(me.body.user.role).toBe('admin');
+    const otherUser = await account();
+    const forbidden = await request(app).patch('/api/organizations/active').set(auth(otherUser.token))
+      .send({ organizationId: second.body.organization.id });
+    expect(forbidden.status).toBe(404);
+  });
+
+  it('scopes audit log access and entries to the selected organization for admins and analysts', async () => {
+    const admin = await account();
+    const analyst = await account();
+    const viewer = await account();
+    const first = await request(app).post('/api/organizations').set(auth(admin.token)).send({ name: 'Audit scope A' });
+    const firstId = first.body.organization.id;
+    await request(app).post(`/api/organizations/${firstId}/approve`).set(auth(admin.token)).send({ email: analyst.email, role: 'analyst' });
+    await request(app).post(`/api/organizations/${firstId}/approve`).set(auth(admin.token)).send({ email: viewer.email, role: 'viewer' });
+    await request(app).post(`/api/organizations/${firstId}/join`).set(auth(analyst.token));
+    await request(app).post(`/api/organizations/${firstId}/join`).set(auth(viewer.token));
+    const second = await request(app).post('/api/organizations').set(auth(admin.token)).send({ name: 'Audit scope B' });
+    const secondId = second.body.organization.id;
+
+    const analystLog = await request(app).get('/api/audit').set(auth(analyst.token));
+    expect(analystLog.status).toBe(200);
+    expect(analystLog.body.items.every((entry) => entry.organization === firstId)).toBe(true);
+    const viewerLog = await request(app).get('/api/audit').set(auth(viewer.token));
+    expect(viewerLog.status).toBe(403);
+    const switched = await request(app).patch('/api/organizations/active').set(auth(admin.token)).send({ organizationId: secondId });
+    expect(switched.status).toBe(200);
+    const scoped = await request(app).get('/api/audit').set(auth(admin.token));
+    expect(scoped.status).toBe(200);
+    expect(scoped.body.items.every((entry) => entry.organization === secondId)).toBe(true);
+    expect(scoped.body.items.some((entry) => entry.organization === firstId)).toBe(false);
   });
 
   it('returns conflict when the same admin creates the same organization twice', async () => {

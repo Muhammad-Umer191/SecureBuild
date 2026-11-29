@@ -1,7 +1,7 @@
 const ApiError = require('../utils/ApiError');
-const logger = require('../utils/logger');
 const componentQueries = require('../queries/componentQueries');
 const { buildSbom, sbomFileName } = require('../services/sbomExport');
+const { appendAuditLog } = require('../services/auditLog');
 
 /**
  * GET /api/component/show/:repoId
@@ -28,8 +28,15 @@ exports.exportSbom = async (req, res, next) => {
     }
     const bom = buildSbom({ repo: req.repo, scan: latestScan, components, findings });
 
-    logger.info('[audit] sbom.export user=%s repo=%s components=%d vulnerabilities=%d',
-      req.user._id, req.repo._id, bom.components.length, bom.vulnerabilities.length);
+    await appendAuditLog({
+      actor: req.user._id,
+      actorRole: req.repo.organization?.members?.find((member) => String(member.user) === String(req.user._id))?.role || req.user.role,
+      organization: req.repo.organization?._id || req.repo.organization,
+      action: 'sbom.export',
+      resourceType: 'repo',
+      resourceId: String(req.repo._id),
+      details: { components: bom.components.length, vulnerabilities: bom.vulnerabilities.length },
+    });
 
     res.set('Content-Type', 'application/vnd.cyclonedx+json; charset=utf-8');
     res.set('Content-Disposition', `attachment; filename="${sbomFileName(req.repo)}"`);

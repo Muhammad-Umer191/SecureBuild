@@ -30,6 +30,7 @@ const userSchema = new mongoose.Schema(
       required: true,
     },
     organizations: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Organization' }],
+    activeOrganization: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', default: null },
   },
   { timestamps: true },
 );

@@ -7,7 +7,10 @@ async function ownsFinding(req, _res, next) {
     if (!finding) throw new ApiError(404, 'NOT_FOUND', 'Vulnerability not found');
     const repo = await Repo.findOne({ _id: finding.repo, deletedAt: null }).populate('organization', 'members');
     const isMember = repo?.organization?.members?.some((member) => String(member.user) === String(req.user._id));
-    if (!repo || (req.user.role !== 'admin' && String(repo.owner) !== String(req.user._id) && !isMember)) {
+    const inActiveOrganization = repo?.organization && req.user.activeOrganization &&
+      String(repo.organization._id || repo.organization) === String(req.user.activeOrganization) && isMember;
+    const legacyOwner = repo && !repo.organization && (req.user.role === 'admin' || String(repo.owner) === String(req.user._id));
+    if (!repo || (!inActiveOrganization && !legacyOwner)) {
       throw new ApiError(404, 'NOT_FOUND', 'Vulnerability not found');
     }
     req.finding = finding;

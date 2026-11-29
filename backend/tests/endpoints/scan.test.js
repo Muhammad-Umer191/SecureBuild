@@ -45,7 +45,7 @@ async function getToken() {
     createdBy: res.body.user.id,
     members: [{ user: res.body.user.id, role: 'analyst' }],
   });
-  await User.updateOne({ _id: res.body.user.id }, { $addToSet: { organizations: organization._id } });
+  await User.updateOne({ _id: res.body.user.id }, { $addToSet: { organizations: organization._id }, $set: { activeOrganization: organization._id } });
   organizationByToken.set(res.body.token, String(organization._id));
   return res.body.token;
 }
@@ -83,7 +83,7 @@ describe('Scan – POST /api/scan/addRepo', () => {
     const forbidden = await request(app).post('/api/scan/addRepo').set('Authorization', `Bearer ${token}`)
       .send({ url: 'https://github.com/acme/wrong-org', organizationId: 'aaaaaaaaaaaaaaaaaaaaaaaa' });
     expect(forbidden.status).toBe(403);
-    expect(forbidden.body.error.code).toBe('ORG_ACCESS_DENIED');
+    expect(forbidden.body.error.code).toBe('ORG_CONTEXT_MISMATCH');
   });
 
   it('rejects a duplicate repo for the same user', async () => {

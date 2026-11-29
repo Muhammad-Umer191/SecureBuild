@@ -10,7 +10,11 @@ async function ownsRepo(req, _res, next) {
       throw new ApiError(404, 'NOT_FOUND', 'Repository not found');
     }
     const orgMember = repo.organization?.members?.some((m) => m.user.toString() === req.user._id.toString());
-    if (req.user.role !== 'admin' && repo.owner.toString() !== req.user._id.toString() && !orgMember) {
+    if (repo.organization) {
+      if (!req.user.activeOrganization || String(repo.organization._id || repo.organization) !== String(req.user.activeOrganization) || !orgMember) {
+        throw new ApiError(404, 'NOT_FOUND', 'Repository not found');
+      }
+    } else if (req.user.role !== 'admin' && repo.owner.toString() !== req.user._id.toString()) {
       throw new ApiError(404, 'NOT_FOUND', 'Repository not found');
     }
     req.repo = repo;

@@ -14,7 +14,7 @@ import { formatDateTime } from './lib/format.js';
 import { safeHttpUrl } from './lib/safeUrl.js';
 import './App.css';
 import OrganizationsPage from './features/organizations/OrganizationsPage.jsx';
-import { listOrganizations } from './api/organizations.js';
+import { listOrganizations, setActiveOrganization } from './api/organizations.js';
 
 const TABS = [
   { id: 'findings', label: 'Findings' },
@@ -47,6 +47,7 @@ export default function App() {
   const [actionError, setActionError] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [organizations, setOrganizations] = useState([]);
+  const [activeOrganizationId, setActiveOrganizationId] = useState(null);
 
   // Restore existing session if an sb_token is saved in localStorage.
   useEffect(() => {
@@ -80,17 +81,48 @@ export default function App() {
 
   // Fetch the user's repositories as soon as they sign in.
   useEffect(() => {
-    if (authState.user) {
-      loadRepos();
-      listOrganizations().then(setOrganizations).catch(() => setOrganizations([]));
-    }
+    if (!authState.user) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const orgs = await listOrganizations();
+        if (cancelled) return;
+        setOrganizations(orgs);
+        let active = orgs.find((org) => org.id === authState.user.activeOrganizationId);
+        if (!active && orgs.length) active = await setActiveOrganization(orgs[0].id);
+        if (cancelled) return;
+        if (active) {
+          setActiveOrganizationId(active.id);
+          setAuthState((state) => {
+            if (!state.user || (state.user.role === active.role && state.user.activeOrganizationId === active.id)) return state;
+            return { ...state, user: { ...state.user, role: active.role, activeOrganizationId: active.id } };
+          });
+        }
+        loadRepos();
+      } catch {
+        if (!cancelled) loadRepos();
+      }
+    })();
+    return () => { cancelled = true; };
   }, [authState.user, loadRepos]);
+
+  function handleActiveOrganizationChanged(org) {
+    setActiveOrganizationId(org.id);
+    setAuthState((state) => {
+      if (!state.user || (state.user.role === org.role && state.user.activeOrganizationId === org.id)) return state;
+      return { ...state, user: { ...state.user, role: org.role, activeOrganizationId: org.id } };
+    });
+    loadRepos();
+    setRefreshKey((key) => key + 1);
+  }
 
   function handleSignOut() {
     logout();
     setAuthState({ status: 'ready', user: null });
     setRepoState({ status: 'idle', items: [], error: null });
     setActiveRepoId(null);
+    setActiveOrganizationId(null);
+    setOrganizations([]);
     setOpenFindingId(null);
     setView('dashboard');
     setActionError(null);
@@ -158,9 +190,8 @@ export default function App() {
   const user = authState.user;
   const activeRepo = repoState.items.find((r) => r.id === activeRepoId) || null;
   const activeOrganization = organizations.find((org) => org.id === String(activeRepo?.organization || ''));
-  const canManageAnyOrganization = organizations.some((org) => org.role === 'admin' || org.role === 'analyst');
-  const effectiveRole = activeOrganization?.role ||
-    (!activeRepo && organizations.length ? (canManageAnyOrganization ? 'analyst' : 'viewer') : user?.role);
+  const selectedOrganization = organizations.find((org) => org.id === activeOrganizationId) || null;
+  const effectiveRole = activeOrganization?.role || selectedOrganization?.role || user?.role;
   const canEdit = user ? effectiveRole === 'admin' || effectiveRole === 'analyst' : false;
   const isScanning = Boolean(
     activeRepo &&
@@ -210,8 +241,9 @@ export default function App() {
   }
 
   const safeRepoUrl = activeRepo ? safeHttpUrl(activeRepo.url) : null;
-  const isAdmin = user.role === 'admin';
-  const navItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+  const activeRole = effectiveRole || user.role;
+  const canViewAudit = activeRole === 'admin' || activeRole === 'analyst';
+  const navItems = NAV_ITEMS.filter((item) => !item.adminOnly || canViewAudit);
   const currentView = navItems.some((item) => item.id === view) ? view : 'dashboard';
 
   return (
@@ -219,7 +251,7 @@ export default function App() {
       <aside className="shell__sidebar">
         <div className="shell__brand">
           <span>SecureBuild</span>
-          <span className="shell__role-pill">{user.role}</span>
+          <span className="shell__role-pill">{activeRole}</span>
         </div>
 
         <nav className="shell__nav" aria-label="Main">
@@ -321,7 +353,11 @@ export default function App() {
         )}
 
         {currentView === 'organizations' ? (
-          <OrganizationsPage onOrganizationsChanged={() => listOrganizations().then(setOrganizations)} />
+          <OrganizationsPage
+            activeOrganizationId={activeOrganizationId}
+            onActiveOrganizationChanged={handleActiveOrganizationChanged}
+            onOrganizationsChanged={() => listOrganizations().then(setOrganizations)}
+          />
         ) : currentView === 'repos' ? (
           <main className="shell__content">
             <ReposPage
@@ -415,7 +451,7 @@ export default function App() {
       </div>
 
       {showAddRepo && (
-        <AddRepoModal onClose={() => setShowAddRepo(false)} onAdded={handleRepoAdded} organizations={organizations} />
+        <AddRepoModal onClose={() => setShowAddRepo(false)} onAdded={handleRepoAdded} organizations={selectedOrganization ? [selectedOrganization] : []} />
       )}
 
       {openFindingId && (
