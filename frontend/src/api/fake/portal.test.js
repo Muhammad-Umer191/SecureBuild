@@ -8,6 +8,7 @@ import {
   deleteRepo,
   triggerScan,
   listScans,
+  listAuditLog,
   resetFakePortalState,
 } from './portal.js';
 
@@ -78,5 +79,21 @@ describe('fake portal API', () => {
     await deleteRepo(added.id);
     expect((await listRepos()).items).toHaveLength(2);
     await expect(listScans(added.id)).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+  });
+
+  it('records repo actions in the audit log and restricts it to admins', async () => {
+    const admin = await login({ email: 'admin@securebuild.dev', password: 'password123' });
+    window.localStorage.setItem('sb_token', admin.token);
+
+    const added = await addRepo({ url: 'https://github.com/octocat/Spoon-Knife' });
+    await deleteRepo(added.id);
+
+    const log = await listAuditLog({ page: 1, limit: 10 });
+    expect(log.items.slice(0, 2).map((e) => e.action)).toEqual(['repo.soft_delete', 'repo.create']);
+    expect(log.items[0]).toMatchObject({ actor: admin.user.id, actorRole: 'admin', resourceId: added.id });
+
+    const viewer = await login({ email: 'viewer@securebuild.dev', password: 'password123' });
+    window.localStorage.setItem('sb_token', viewer.token);
+    await expect(listAuditLog()).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
   });
 });

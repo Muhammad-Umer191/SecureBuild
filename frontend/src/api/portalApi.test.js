@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { login, register, getMe, logout } from './auth.js';
 import { validateRepoUrl, listRepos, addRepo, deleteRepo, triggerScan } from './repos.js';
 import { listScans } from './scans.js';
+import { listAuditLog } from './audit.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -101,7 +102,38 @@ describe('portal API clients (live backend routes)', () => {
 
     const history = await listScans('r2', scan);
     expect(history).toEqual({ items: [scan], limitedToLatest: true });
+  });
 
-    await expect(deleteRepo('r2')).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', status: 501 });
+  it('removes a repo via DELETE /api/scan/:repoId', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'Repository removed', repo: { id: 'r2', deletedAt: '2026-11-29' } }), {
+        status: 200,
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(deleteRepo('r2')).resolves.toEqual({ deleted: true, id: 'r2' });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect([init.method, url]).toEqual(['DELETE', '/api/scan/r2']);
+  });
+
+  it('lists audit entries from GET /api/audit and normalizes _id', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          items: [{ _id: 'a1', actor: 'u1', actorRole: 'admin', action: 'repo.soft_delete', resourceType: 'repo' }],
+          page: 2,
+          limit: 25,
+          total: 30,
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await listAuditLog({ page: 2, limit: 25 });
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/audit?page=2&limit=25');
+    expect(res).toMatchObject({ page: 2, total: 30 });
+    expect(res.items[0]).toMatchObject({ id: 'a1', actor: 'u1', action: 'repo.soft_delete', details: {} });
   });
 });
