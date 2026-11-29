@@ -84,9 +84,33 @@ const SEED_SCANS = {
   ],
 };
 
+const SEED_AUDIT = [
+  {
+    id: '6650a1b2c3d4e5f600000a02',
+    actor: '665000000000000000000a02',
+    actorRole: 'analyst',
+    action: 'repo.create',
+    resourceType: 'repo',
+    resourceId: '6650a1b2c3d4e5f600000010',
+    details: { name: 'acme/payment-service' },
+    createdAt: '2026-11-03T11:30:00.000Z',
+  },
+  {
+    id: '6650a1b2c3d4e5f600000a01',
+    actor: '665000000000000000000a01',
+    actorRole: 'admin',
+    action: 'repo.create',
+    resourceType: 'repo',
+    resourceId: '6650a1b2c3d4e5f600000000',
+    details: { name: 'acme/demo-repo' },
+    createdAt: '2026-11-01T09:00:00.000Z',
+  },
+];
+
 let users = clone(SEED_USERS);
 let repos = clone(SEED_REPOS);
 let scansByRepo = clone(SEED_SCANS);
+let auditLog = clone(SEED_AUDIT);
 let nextCounter = 20;
 
 /** Reset in-memory mock data (used by unit tests). */
@@ -94,7 +118,30 @@ export function resetFakePortalState() {
   users = clone(SEED_USERS);
   repos = clone(SEED_REPOS);
   scansByRepo = clone(SEED_SCANS);
+  auditLog = clone(SEED_AUDIT);
   nextCounter = 20;
+}
+
+function currentUser() {
+  const token = getToken();
+  const userId = token?.startsWith('fake-token:') ? token.slice('fake-token:'.length) : null;
+  return users.find((u) => u.id === userId) || null;
+}
+
+// Mirrors backend/src/services/auditLog.js: newest entries first, append-only.
+function appendAudit({ action, resourceType, resourceId, details = {} }) {
+  const actor = currentUser();
+  nextCounter += 1;
+  auditLog.unshift({
+    id: `6650a1b2c3d4e5f6000a00${nextCounter}`,
+    actor: actor?.id || null,
+    actorRole: actor?.role || null,
+    action,
+    resourceType,
+    resourceId,
+    details,
+    createdAt: new Date().toISOString(),
+  });
 }
 
 function publicUser(user) {
@@ -202,6 +249,7 @@ export async function addRepo({ url }) {
 
   repos.unshift(repo);
   scansByRepo[id] = [initialScan];
+  appendAudit({ action: 'repo.create', resourceType: 'repo', resourceId: id, details: { name: repo.name } });
 
   return wait(clone(repo));
 }
@@ -212,8 +260,14 @@ export async function deleteRepo(repoId) {
     return failLater(404, 'NOT_FOUND', 'Repository not found.');
   }
 
-  repos.splice(idx, 1);
+  const [removed] = repos.splice(idx, 1);
   delete scansByRepo[repoId];
+  appendAudit({
+    action: 'repo.soft_delete',
+    resourceType: 'repo',
+    resourceId: repoId,
+    details: { name: removed.name },
+  });
   return wait({ deleted: true, id: repoId });
 }
 
@@ -240,6 +294,7 @@ export async function triggerScan(repoId) {
   scansByRepo[repoId] = [newScan, ...(scansByRepo[repoId] || [])];
   repo.lastScan = newScan;
   repo.status = 'idle';
+  appendAudit({ action: 'repo.refresh', resourceType: 'repo', resourceId: repoId });
 
   return wait(clone(newScan));
 }
@@ -249,4 +304,12 @@ export async function listScans(repoId) {
     return failLater(404, 'NOT_FOUND', 'Repository not found.');
   }
   return wait({ items: clone(scansByRepo[repoId] || []) });
+}
+
+export async function listAuditLog({ page = 1, limit = 25 } = {}) {
+  if (currentUser()?.role !== 'admin') {
+    return failLater(403, 'FORBIDDEN', 'You do not have permission to perform this action');
+  }
+  const start = (page - 1) * limit;
+  return wait({ items: clone(auditLog.slice(start, start + limit)), page, limit, total: auditLog.length });
 }

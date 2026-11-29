@@ -14,11 +14,12 @@ All F2 files (`FindingDetailDrawer.jsx`, `SbomTab.jsx`, `src/components/*`, `src
 - On page load, `App.jsx` calls `getMe()` to restore the session if a token is already saved.
 - When `VITE_USE_FAKE_API=true`, quick-fill buttons for `Admin`, `Analyst`, and `Viewer` are shown so all roles can be tested easily (`viewer` is read-only).
 
-### 2. App Shell & Repository Sidebar (`src/App.jsx`, `src/features/repos/AddRepoModal.jsx`)
-- Replaced the temporary demo harness in `App.jsx` with the main layout:
-  - **Sidebar:** Lists repositories, lets `admin`/`analyst` users add a repo via `AddRepoModal` (`https://github.com/owner/repo` validation matching `backend/src/models/Repo.js`), switch the active repo, and remove a repo with an inline `Yes / No` confirmation.
-  - **Top bar:** Displays the active repository name/link, last scan timestamp and commit SHA, and a **Refresh** button that triggers a new scan (`POST /api/repos/:repoId/scans`) and reloads the active tab.
-  - **Tabs:** `Findings`, `Ignored`, `SBOM` (`<SbomTab />`), and `History`.
+### 2. App Shell, Repositories Page & Audit Log (`src/App.jsx`, `src/features/repos/`, `src/features/audit/`)
+- **Sidebar:** Navigation only — `Dashboard`, `Repositories` (with repo count), and `Audit log` (admins only) — plus the signed-in user and Sign out.
+- **Repositories page (`ReposPage.jsx`):** Searchable table of all repositories with scan status, last scan time/commit, findings and components counts. `admin`/`analyst` users can add a repo via `AddRepoModal` (`https://github.com/owner/repo` validation matching `backend/src/models/Repo.js`) and remove one with an inline `Yes, remove / Cancel` confirmation (`DELETE /api/scan/:repoId`, a soft delete on the backend). `Open` jumps to the dashboard for that repo.
+- **Audit log page (`AuditLogPage.jsx`):** Admin-only, paginated view of `GET /api/audit` showing time, actor, role, action, resource and details, with an action filter.
+- **Dashboard top bar:** Displays the active repository name/link, last scan timestamp and commit SHA, a repository switcher, and a **Refresh** button that triggers a new scan and reloads the active tab.
+- **Tabs:** `Findings`, `Ignored`, `SBOM` (`<SbomTab />`), and `History`.
 
 ### 3. Filterable Findings Table (`src/features/findings/FindingsTab.jsx`)
 - Used for both the **Findings** (`status=open`) and **Ignored** (`status=ignored`) tabs.
@@ -30,7 +31,7 @@ All F2 files (`FindingDetailDrawer.jsx`, `SbomTab.jsx`, `src/components/*`, `src
 - Lists past scan runs for the selected repository with status badges (`Completed`, `Failed`, `Running`, `Queued`), commit SHA, start/finish times, findings/components counts, and error messages for failed scans.
 
 ### 5. API Modules & Mock Mode (`src/api/`)
-- Added `src/api/auth.js`, `src/api/repos.js`, and `src/api/scans.js` following the same `USE_FAKE_API` switch used by F2 in `findings.js` and `components.js`.
+- Added `src/api/auth.js`, `src/api/repos.js`, `src/api/scans.js`, and `src/api/audit.js` following the same `USE_FAKE_API` switch used by F2 in `findings.js` and `components.js`.
 - Mock responses live in `src/api/fake/portal.js` and match `backend/src/models/` shapes.
 
 ---
@@ -47,6 +48,8 @@ When `VITE_USE_FAKE_API=false`, the new frontend modules call these endpoints (u
 | List repos | `GET /scan/fetchRepos` | `{ items: [...] }` |
 | Add repo | `POST /scan/addRepo` | Body: `{ url }` -> `{ repo, scan }` |
 | Trigger scan | `POST /scan/refreshRepo/:repoId` | `{ message, repo, scan }` |
+| Remove repo | `DELETE /scan/:repoId` | `{ message, repo: { id, deletedAt } }` |
+| Audit log (admin) | `GET /audit?page&limit` | `{ items, page, limit, total }` |
 | Scan history | *(uses `repo.lastScan` in live mode)* | Full history list available in fake mode |
 
 ---

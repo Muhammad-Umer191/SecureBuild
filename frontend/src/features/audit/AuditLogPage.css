@@ -1,0 +1,107 @@
+.audit {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.audit__header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.audit__title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.audit__subtitle {
+  margin: 2px 0 0;
+}
+
+.audit__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.audit__filter {
+  padding: 7px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.audit__tablecard {
+  overflow: hidden;
+}
+
+.audit__scroll {
+  overflow-x: auto;
+}
+
+.audit__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.audit__table th,
+.audit__table td {
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.audit__table thead th {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  background: #fafbfd;
+  white-space: nowrap;
+}
+
+.audit__time {
+  white-space: nowrap;
+}
+
+.audit__actor {
+  font-weight: 600;
+}
+
+.audit__role,
+.audit__type {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-transform: capitalize;
+}
+
+.audit__action {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.audit__action--danger {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.audit__action--warn {
+  background: var(--sev-medium-bg);
+  color: var(--sev-medium-fg);
+}
+
+.audit__pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}

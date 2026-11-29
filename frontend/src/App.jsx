@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getMe, logout } from './api/auth.js';
-import { USE_FAKE_API } from './api/client.js';
 import { deleteRepo, listRepos, triggerScan } from './api/repos.js';
 import { EmptyState, ErrorState, Loading } from './components/StateMessage.jsx';
+import AuditLogPage from './features/audit/AuditLogPage.jsx';
 import LoginPage from './features/auth/LoginPage.jsx';
 import AddRepoModal from './features/repos/AddRepoModal.jsx';
+import ReposPage from './features/repos/ReposPage.jsx';
 import FindingsTab from './features/findings/FindingsTab.jsx';
 import FindingDetailDrawer from './features/findings/FindingDetailDrawer.jsx';
 import SbomTab from './features/sbom/SbomTab.jsx';
@@ -20,6 +21,12 @@ const TABS = [
   { id: 'history', label: 'History' },
 ];
 
+const NAV_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'repos', label: 'Repositories' },
+  { id: 'audit', label: 'Audit log', adminOnly: true },
+];
+
 export default function App() {
   // Authentication state: "checking" -> "ready" (with user or null)
   const [authState, setAuthState] = useState({ status: 'checking', user: null });
@@ -28,11 +35,11 @@ export default function App() {
   const [repoState, setRepoState] = useState({ status: 'idle', items: [], error: null });
   const [activeRepoId, setActiveRepoId] = useState(null);
 
-  // Active tab, drawer state, add-repo modal, delete confirmation, and refresh trigger
+  // Current page, active tab, drawer state, add-repo modal, and refresh trigger
+  const [view, setView] = useState('dashboard');
   const [tab, setTab] = useState('findings');
   const [openFindingId, setOpenFindingId] = useState(null);
   const [showAddRepo, setShowAddRepo] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [busyAction, setBusyAction] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -80,8 +87,14 @@ export default function App() {
     setRepoState({ status: 'idle', items: [], error: null });
     setActiveRepoId(null);
     setOpenFindingId(null);
-    setConfirmDeleteId(null);
+    setView('dashboard');
     setActionError(null);
+  }
+
+  function openRepo(repoId) {
+    setActiveRepoId(repoId);
+    setOpenFindingId(null);
+    setView('dashboard');
   }
 
   function handleRepoAdded(newRepo) {
@@ -89,6 +102,7 @@ export default function App() {
     setRepoState((prev) => ({ status: 'ready', items: [newRepo, ...prev.items], error: null }));
     setActiveRepoId(newRepo.id);
     setTab('findings');
+    setView('dashboard');
     setActionError(null);
   }
 
@@ -97,7 +111,6 @@ export default function App() {
     setActionError(null);
     try {
       await deleteRepo(repoId);
-      setConfirmDeleteId(null);
       setRepoState((prev) => {
         const remaining = prev.items.filter((r) => r.id !== repoId);
         setActiveRepoId((curr) => (curr === repoId ? remaining[0]?.id || null : curr));
@@ -188,94 +201,37 @@ export default function App() {
   }
 
   const safeRepoUrl = activeRepo ? safeHttpUrl(activeRepo.url) : null;
+  const isAdmin = user.role === 'admin';
+  const navItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+  const currentView = navItems.some((item) => item.id === view) ? view : 'dashboard';
 
   return (
     <div className="shell">
-      <aside className="shell__sidebar" aria-label="Repositories">
+      <aside className="shell__sidebar">
         <div className="shell__brand">
           <span>SecureBuild</span>
           <span className="shell__role-pill">{user.role}</span>
         </div>
 
-        <div className="shell__sidebar-head">
-          <span className="shell__sidebar-label">Repositories</span>
-          {canEdit && (
+        <nav className="shell__nav" aria-label="Main">
+          {navItems.map((item) => (
             <button
+              key={item.id}
               type="button"
-              className="btn btn--small btn--primary"
-              onClick={() => setShowAddRepo(true)}
+              className={`shell__nav-item${currentView === item.id ? ' shell__nav-item--active' : ''}`}
+              aria-current={currentView === item.id ? 'page' : undefined}
+              onClick={() => {
+                setView(item.id);
+                setOpenFindingId(null);
+              }}
             >
-              + Add
+              <span>{item.label}</span>
+              {item.id === 'repos' && repoState.items.length > 0 && (
+                <span className="shell__nav-count">{repoState.items.length}</span>
+              )}
             </button>
-          )}
-        </div>
-
-        {repoState.status === 'loading' && repoState.items.length === 0 ? (
-          <p className="shell__sidebar-muted">Loading repos...</p>
-        ) : repoState.items.length === 0 ? (
-          <p className="shell__sidebar-muted">No repositories added yet.</p>
-        ) : (
-          <ul className="repo-list">
-            {repoState.items.map((repo) => {
-              const isActive = repo.id === activeRepoId;
-              const isConfirming = confirmDeleteId === repo.id;
-              return (
-                <li key={repo.id} className="repo-list__item">
-                  <button
-                    type="button"
-                    className={`shell__nav-item${isActive ? ' shell__nav-item--active' : ''}`}
-                    aria-current={isActive ? 'page' : undefined}
-                    onClick={() => {
-                      setActiveRepoId(repo.id);
-                      setConfirmDeleteId(null);
-                      setOpenFindingId(null);
-                    }}
-                  >
-                    <span className="repo-list__name">{repo.name}</span>
-                    {repo.lastScan && (
-                      <span className="repo-list__meta">
-                        {repo.lastScan.findingsCount ?? 0} findings
-                      </span>
-                    )}
-                  </button>
-
-                  {USE_FAKE_API && canEdit && isActive && !isConfirming && (
-                    <button
-                      type="button"
-                      className="repo-list__remove"
-                      onClick={() => setConfirmDeleteId(repo.id)}
-                      aria-label={`Remove ${repo.name}`}
-                    >
-                      Remove
-                    </button>
-                  )}
-
-                  {canEdit && isConfirming && (
-                    <div className="repo-confirm" role="group" aria-label={`Confirm removing ${repo.name}`}>
-                      <span className="repo-confirm__text">Remove?</span>
-                      <button
-                        type="button"
-                        className="btn btn--small btn--danger"
-                        disabled={busyAction}
-                        onClick={() => handleDeleteRepo(repo.id)}
-                      >
-                        Yes
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--small"
-                        disabled={busyAction}
-                        onClick={() => setConfirmDeleteId(null)}
-                      >
-                        No
-                      </button>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+          ))}
+        </nav>
 
         <div className="shell__sidebar-foot">
           <div className="shell__user-name">{user.name}</div>
@@ -287,48 +243,67 @@ export default function App() {
       </aside>
 
       <div className="shell__main">
-        <header className="shell__topbar">
-          <div>
-            <span className="muted">Repository</span>
-            <h1 className="shell__repo">
-              {activeRepo ? (
-                safeRepoUrl ? (
-                  <a href={safeRepoUrl} target="_blank" rel="noopener noreferrer" className="shell__repo-link">
-                    {activeRepo.name}
-                  </a>
+        {currentView === 'dashboard' && (
+          <header className="shell__topbar">
+            <div className="shell__topbar-info">
+              <span className="muted">Repository</span>
+              <h1 className="shell__repo">
+                {activeRepo ? (
+                  safeRepoUrl ? (
+                    <a href={safeRepoUrl} target="_blank" rel="noopener noreferrer" className="shell__repo-link">
+                      {activeRepo.name}
+                    </a>
+                  ) : (
+                    activeRepo.name
+                  )
                 ) : (
-                  activeRepo.name
-                )
-              ) : (
-                'No repository selected'
-              )}
-            </h1>
-            {activeRepo && isScanning ? (
-              <div className="shell__scan-meta shell__scan-meta--running" role="status">
-                <span className="spinner" aria-hidden="true" />
-                Scanning repository in background...
-              </div>
-            ) : activeRepo?.lastScan?.finishedAt ? (
-              <div className="muted shell__scan-meta">
-                Last scan {formatDateTime(activeRepo.lastScan.finishedAt)}
-                {activeRepo.lastScan.commitSha ? ` · ${activeRepo.lastScan.commitSha}` : ''}
-              </div>
-            ) : null}
-          </div>
+                  'No repository selected'
+                )}
+              </h1>
+              {activeRepo && isScanning ? (
+                <div className="shell__scan-meta shell__scan-meta--running" role="status">
+                  <span className="spinner" aria-hidden="true" />
+                  Scanning repository in background...
+                </div>
+              ) : activeRepo?.lastScan?.finishedAt ? (
+                <div className="muted shell__scan-meta">
+                  Last scan {formatDateTime(activeRepo.lastScan.finishedAt)}
+                  {activeRepo.lastScan.commitSha ? ` · ${activeRepo.lastScan.commitSha}` : ''}
+                </div>
+              ) : null}
+            </div>
 
-          <div className="shell__actions">
-            {activeRepo && (
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={handleRefresh}
-                disabled={busyAction || isScanning}
-              >
-                {busyAction || isScanning ? 'Scanning...' : 'Refresh'}
-              </button>
-            )}
-          </div>
-        </header>
+            <div className="shell__actions">
+              {repoState.items.length > 1 && (
+                <select
+                  className="shell__repo-select"
+                  aria-label="Switch repository"
+                  value={activeRepoId || ''}
+                  onChange={(e) => {
+                    setActiveRepoId(e.target.value);
+                    setOpenFindingId(null);
+                  }}
+                >
+                  {repoState.items.map((repo) => (
+                    <option key={repo.id} value={repo.id}>
+                      {repo.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {activeRepo && (
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={handleRefresh}
+                  disabled={busyAction || isScanning}
+                >
+                  {busyAction || isScanning ? 'Scanning...' : 'Refresh'}
+                </button>
+              )}
+            </div>
+          </header>
+        )}
 
         {actionError && (
           <div className="shell__banner" role="alert">
@@ -336,7 +311,24 @@ export default function App() {
           </div>
         )}
 
-        {repoState.status === 'error' ? (
+        {currentView === 'repos' ? (
+          <main className="shell__content">
+            <ReposPage
+              repoState={repoState}
+              activeRepoId={activeRepoId}
+              canEdit={canEdit}
+              busy={busyAction}
+              onOpen={openRepo}
+              onAdd={() => setShowAddRepo(true)}
+              onRemove={handleDeleteRepo}
+              onRetry={loadRepos}
+            />
+          </main>
+        ) : currentView === 'audit' ? (
+          <main className="shell__content">
+            <AuditLogPage currentUser={user} repos={repoState.items} />
+          </main>
+        ) : repoState.status === 'error' ? (
           <main className="shell__content">
             <div className="card">
               <ErrorState
@@ -353,10 +345,17 @@ export default function App() {
                 title="No repositories yet"
                 message={
                   canEdit
-                    ? 'Add a GitHub repository from the sidebar to scan dependencies and generate an SBOM.'
+                    ? 'Add a GitHub repository from the Repositories page to scan dependencies and generate an SBOM.'
                     : 'Ask an analyst or administrator to add a repository.'
                 }
               />
+              {canEdit && (
+                <div className="shell__empty-action">
+                  <button type="button" className="btn btn--primary" onClick={() => setShowAddRepo(true)}>
+                    + Add repository
+                  </button>
+                </div>
+              )}
             </div>
           </main>
         ) : (

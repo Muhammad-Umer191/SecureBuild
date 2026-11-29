@@ -1,4 +1,4 @@
-import { ApiError, request, USE_FAKE_API } from './client.js';
+import { request, USE_FAKE_API } from './client.js';
 
 const fake = () => import('./fake/portal.js');
 
@@ -72,13 +72,11 @@ export async function addRepo({ url }) {
   return toRepo(data?.repo || data, data?.scan || null);
 }
 
-/** Delete repository (supported in fake mode; backend endpoint not implemented yet). */
+/** DELETE /scan/:repoId -> { message, repo: { id, deletedAt } } (soft delete on the backend) */
 export async function deleteRepo(repoId) {
   if (USE_FAKE_API) return (await fake()).deleteRepo(repoId);
-  throw new ApiError('Removing repositories is not supported by the backend yet.', {
-    code: 'NOT_IMPLEMENTED',
-    status: 501,
-  });
+  const data = await request(`/scan/${encodeURIComponent(repoId)}`, { method: 'DELETE' });
+  return { deleted: true, id: String(data?.repo?.id ?? repoId) };
 }
 
 /** POST /scan/refreshRepo/:repoId -> normalized scan object */
