@@ -1,0 +1,156 @@
+/* Fills come from --sev-fill-* in tokens.css: stronger steps of the badge hues,
+   because the pale badge tints are too close to tell apart as chart fills. */
+.sev-chart {
+  padding: var(--space-4) var(--space-5) var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sev-chart__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.sev-chart__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sev-chart__total {
+  font-size: 13px;
+}
+
+.sev-chart__plot {
+  position: relative;
+}
+
+/* 2px surface gap between blocks; no strokes around marks. */
+.sev-chart__bar {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+}
+
+.sev-chart__block {
+  flex-basis: 0;
+  min-width: 4px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  transition: opacity 150ms ease, filter 150ms ease;
+}
+
+.sev-chart__block:disabled {
+  cursor: default;
+}
+
+.sev-chart__block:hover,
+.sev-chart__block:focus-visible {
+  filter: brightness(1.08);
+}
+
+.sev-chart__block:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.sev-chart__block--dim {
+  opacity: 0.3;
+}
+
+.sev-chart__block--critical { background: var(--sev-fill-critical); }
+.sev-chart__block--high { background: var(--sev-fill-high); }
+.sev-chart__block--medium { background: var(--sev-fill-medium); color: #1b1d2a; }
+.sev-chart__block--low { background: var(--sev-fill-low); }
+.sev-chart__block--other { background: var(--sev-fill-other); }
+
+.sev-chart__share {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Not enough room: the share moves to the tooltip and table, never clipped. */
+.sev-chart__share--hidden {
+  visibility: hidden;
+}
+
+.sev-chart__tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  z-index: 5;
+  display: grid;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 6px 18px rgba(20, 22, 40, 0.12);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.sev-chart__tip-value {
+  font-weight: 650;
+  font-size: 13.5px;
+}
+
+.sev-chart__tip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+/* Line key in the tooltip, swatch (rect, like the blocks) in the legend. */
+.sev-chart__key {
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.sev-chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+.sev-chart__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sev-chart__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.sev-chart__key--critical, .sev-chart__swatch--critical { background: var(--sev-fill-critical); }
+.sev-chart__key--high, .sev-chart__swatch--high { background: var(--sev-fill-high); }
+.sev-chart__key--medium, .sev-chart__swatch--medium { background: var(--sev-fill-medium); }
+.sev-chart__key--low, .sev-chart__swatch--low { background: var(--sev-fill-low); }
+.sev-chart__key--other, .sev-chart__swatch--other { background: var(--sev-fill-other); }
+
+@media (forced-colors: active) {
+  .sev-chart__block {
+    border: 1px solid CanvasText;
+  }
+}

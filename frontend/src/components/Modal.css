@@ -31,8 +31,36 @@
 .modal__title {
   margin: 0;
   font-size: 18px;
+  overflow-wrap: anywhere;
 }
 
+.modal__error {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-size: 13px;
+}
+
+.modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.modal__message {
+  margin: 0 0 var(--space-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* A modal opened from inside the findings drawer sits above it. */
+.modal-root--over-drawer {
+  z-index: 1050;
+}
+
+/* Form layout shared by modals with fields (add repository, add user). */
 .modal__form {
   display: grid;
   gap: var(--space-3);
@@ -61,17 +89,8 @@
   background: var(--color-surface);
 }
 
-.modal__error {
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--color-danger-soft);
-  color: var(--color-danger);
-  font-size: 13px;
-}
-
-.modal__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
+.modal__field input:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 14%, transparent);
 }

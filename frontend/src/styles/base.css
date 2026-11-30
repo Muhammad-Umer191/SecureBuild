@@ -7,6 +7,8 @@ body {
   line-height: 1.5;
   color: var(--color-text);
   background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
@@ -42,3 +44,8 @@ code, .mono { font-family: var(--font-mono); font-size: 12.5px; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+.sort-btn { all: unset; cursor: pointer; font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit; }
+.sort-btn:hover { color: var(--color-accent); }
+.sort-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+/* Long text on one line with an ellipsis; pair with a title attribute for the full text. */
+.truncate { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

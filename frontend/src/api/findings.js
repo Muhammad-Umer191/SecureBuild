@@ -1,4 +1,5 @@
-import { request, USE_FAKE_API } from './client.js';
+import { apiFetch, request, USE_FAKE_API } from './client.js';
+import { filenameFromDisposition } from './components.js';
 
 const fake = () => import('./fake/index.js');
 
@@ -35,4 +36,20 @@ export async function getFinding(findingId) {
 export async function updateFinding(findingId, body) {
   if (USE_FAKE_API) return (await fake()).updateFinding(findingId, body);
   return toFinding(await request(`/vulnerability/${enc(findingId)}`, { method: 'PATCH', body }));
+}
+
+/**
+ * GET /vulnerability/export/:repoId?format=json|pdf -> a report signed with RSA-SHA256 (download).
+ * Returns { blob, filename }.
+ */
+export async function exportVulnerabilityReport(repoId, format = 'json') {
+  if (USE_FAKE_API) return (await fake()).exportVulnerabilityReport(repoId, format);
+  const res = await apiFetch(`/vulnerability/export/${enc(repoId)}`, {
+    query: { format },
+    headers: { Accept: format === 'pdf' ? 'application/pdf' : 'application/json' },
+  });
+  const blob = await res.blob();
+  const filename =
+    filenameFromDisposition(res.headers.get('Content-Disposition')) || `vulnerability-report.${format === 'pdf' ? 'pdf' : 'json'}`;
+  return { blob, filename };
 }

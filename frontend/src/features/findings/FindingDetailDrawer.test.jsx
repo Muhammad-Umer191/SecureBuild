@@ -77,22 +77,24 @@ describe('FindingDetailDrawer', () => {
     const user = await openDrawer('analyst');
     await screen.findByRole('heading', { name: 'GHSA-hrpp-h998-j3pp' });
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'open-it' })).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'open-it' })).toHaveFocus());
   });
 
   it('closes via the close button and returns focus; focus starts inside the drawer', async () => {
     const user = await openDrawer('analyst');
     expect(screen.getByRole('dialog')).toContainElement(document.activeElement);
     await user.click(screen.getByRole('button', { name: /close finding details/i }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // It slides out first, then unmounts.
+    expect(document.querySelector('.drawer-root')).toHaveClass('drawer-root--closing');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'open-it' })).toHaveFocus();
   });
 
   it('closes when the backdrop is clicked', async () => {
     const user = await openDrawer('analyst');
     await user.click(screen.getByTestId('drawer-backdrop'));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('traps focus inside the dialog', async () => {
@@ -124,27 +126,61 @@ describe('FindingDetailDrawer', () => {
     expect(screen.queryByRole('button', { name: 'Re-open' })).not.toBeInTheDocument();
   });
 
+  it('puts Ignore finding in the header and opens a modal with the reason focused', async () => {
+    const user = await openDrawer('analyst');
+    const header = (await screen.findByRole('heading', { name: 'GHSA-hrpp-h998-j3pp' })).closest('header');
+    const ignoreBtn = within(header).getByRole('button', { name: 'Ignore finding' });
+
+    await user.click(ignoreBtn);
+    const modal = screen.getByRole('dialog', { name: 'Ignore GHSA-hrpp-h998-j3pp?' });
+    expect(within(modal).getByLabelText('Reason')).toHaveFocus();
+
+    // Escape closes only the modal, not the drawer, and focus returns to the header button.
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: /^Ignore/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'GHSA-hrpp-h998-j3pp' })).toBeInTheDocument();
+    await waitFor(() => expect(ignoreBtn).toHaveFocus());
+    expect(updateFinding).not.toHaveBeenCalled();
+  });
+
+  it('closes with Cancel on the first click, even with a short reason typed', async () => {
+    const user = await openDrawer('analyst');
+    await user.click(await screen.findByRole('button', { name: 'Ignore finding' }));
+    const modal = screen.getByRole('dialog', { name: /^Ignore/ });
+    await user.type(within(modal).getByLabelText('Reason'), 'ab');
+
+    // Leaving the box must not pop up an error (that used to push Cancel away mid-click).
+    await user.tab();
+    expect(within(modal).queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.click(within(modal).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: /^Ignore/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'GHSA-hrpp-h998-j3pp' })).toBeInTheDocument();
+    expect(updateFinding).not.toHaveBeenCalled();
+  });
+
   it('blocks a too-short reason and does not call the API', async () => {
     const user = await openDrawer('analyst');
     await user.click(await screen.findByRole('button', { name: 'Ignore finding' }));
-    await user.type(screen.getByLabelText(/reason/i), 'abc');
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/at least 5 characters/);
-    expect(screen.queryByRole('button', { name: 'Confirm ignore' })).not.toBeInTheDocument();
+    const modal = screen.getByRole('dialog', { name: /^Ignore/ });
+    await user.type(within(modal).getByLabelText('Reason'), 'abc');
+    await user.click(within(modal).getByRole('button', { name: 'Ignore finding' }));
+    expect(await within(modal).findByRole('alert')).toHaveTextContent(/at least 5 characters/);
     expect(updateFinding).not.toHaveBeenCalled();
   });
 
   it('blocks a too-long reason', async () => {
     const user = await openDrawer('analyst');
     await user.click(await screen.findByRole('button', { name: 'Ignore finding' }));
-    await user.click(screen.getByLabelText(/reason/i));
+    const modal = screen.getByRole('dialog', { name: /^Ignore/ });
+    await user.click(within(modal).getByLabelText('Reason'));
     await user.paste('x'.repeat(501));
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/under 500/);
+    await user.click(within(modal).getByRole('button', { name: 'Ignore finding' }));
+    expect(await within(modal).findByRole('alert')).toHaveTextContent(/under 500/);
     expect(updateFinding).not.toHaveBeenCalled();
   });
 
-  it('calls the API with {status:"ignored", reason} after the confirm step', async () => {
+  it('ignores with {status:"ignored", reason} from the modal and shows Re-open at the top', async () => {
     const updated = makeFinding({
       status: 'ignored',
       ignore: { reason: 'Only used in tests', by: 'u1', at: '2026-11-10T10:00:00.000Z' },
@@ -152,12 +188,27 @@ describe('FindingDetailDrawer', () => {
     updateFinding.mockResolvedValue(updated);
     const user = await openDrawer('analyst');
     await user.click(await screen.findByRole('button', { name: 'Ignore finding' }));
-    await user.type(screen.getByLabelText(/reason/i), '  Only used in tests  ');
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(updateFinding).not.toHaveBeenCalled(); // confirm step first
-    await user.click(screen.getByRole('button', { name: 'Confirm ignore' }));
-    await waitFor(() => expect(updateFinding).toHaveBeenCalledWith('6651000000000000000000aa', { status: 'ignored', reason: 'Only used in tests' }));
-    expect(await screen.findByRole('button', { name: 'Re-open' })).toBeInTheDocument();
+    const modal = screen.getByRole('dialog', { name: /^Ignore/ });
+    await user.type(within(modal).getByLabelText('Reason'), '  Only used in tests  ');
+    await user.click(within(modal).getByRole('button', { name: 'Ignore finding' }));
+    await waitFor(() =>
+      expect(updateFinding).toHaveBeenCalledWith('6651000000000000000000aa', { status: 'ignored', reason: 'Only used in tests' }),
+    );
+    expect(screen.queryByRole('dialog', { name: /^Ignore/ })).not.toBeInTheDocument();
+    const header = screen.getByRole('heading', { name: 'GHSA-hrpp-h998-j3pp' }).closest('header');
+    expect(await within(header).findByRole('button', { name: 'Re-open' })).toBeInTheDocument();
+    expect(screen.getByTestId('ignore-reason')).toHaveTextContent('Only used in tests');
+  });
+
+  it('keeps the modal open and shows the error when ignoring fails', async () => {
+    updateFinding.mockRejectedValue(new ApiError('Not allowed', { status: 403 }));
+    const user = await openDrawer('analyst');
+    await user.click(await screen.findByRole('button', { name: 'Ignore finding' }));
+    const modal = screen.getByRole('dialog', { name: /^Ignore/ });
+    await user.type(within(modal).getByLabelText('Reason'), 'Only used in tests');
+    await user.click(within(modal).getByRole('button', { name: 'Ignore finding' }));
+    expect(await within(modal).findByRole('alert')).toHaveTextContent('Not allowed');
+    expect(within(modal).getByRole('button', { name: 'Ignore finding' })).toBeEnabled();
   });
 
   it('re-opens an ignored finding with {status:"open"}', async () => {

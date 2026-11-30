@@ -1,26 +1,34 @@
 import { useCallback, useEffect, useState } from 'react';
 import { listFindings } from '../../api/findings.js';
+import Pager from '../../components/Pager.jsx';
 import SeverityBadge from '../../components/SeverityBadge.jsx';
+import { ClearFiltersButton, FilterBar, FilterSelect, SearchField, toBinary, toCsv } from '../../components/FilterControls.jsx';
+import SeverityChart from '../../components/SeverityChart.jsx';
 import { EmptyState, ErrorState, Loading } from '../../components/StateMessage.jsx';
-import { formatDate } from '../../lib/format.js';
 import useDebouncedValue from '../../lib/useDebouncedValue.js';
 import './FindingsTab.css';
 
 const PAGE_SIZE = 10;
 
-const SEVERITY_CARDS = [
-  { key: 'critical', label: 'Critical' },
-  { key: 'high', label: 'High' },
-  { key: 'medium', label: 'Medium' },
-  { key: 'low', label: 'Low' },
+const ECOSYSTEM_OPTIONS = [
+  { value: 'npm', label: 'npm' },
+  { value: 'PyPI', label: 'PyPI' },
+];
+const FIX_OPTIONS = [
+  { value: 'true', label: 'Fix available' },
+  { value: 'false', label: 'No fix' },
+];
+const DEPENDENCY_OPTIONS = [
+  { value: 'true', label: 'Direct' },
+  { value: 'false', label: 'Transitive' },
 ];
 
+// `col` sets a fixed width so the header doesn't jump between pages.
 const COLUMNS = [
   { key: 'vuln', label: 'Vulnerability' },
-  { key: 'package', label: 'Package', sort: 'package' },
-  { key: 'severity', label: 'Severity', sort: 'severity' },
-  { key: 'fix', label: 'Recommended fix' },
-  { key: 'published', label: 'Published', sort: 'published' },
+  { key: 'package', label: 'Package', sort: 'package', col: 'findings__col--package' },
+  { key: 'severity', label: 'Severity', sort: 'severity', col: 'findings__col--severity' },
+  { key: 'fix', label: 'Recommended fix', col: 'findings__col--fix' },
 ];
 
 /**
@@ -33,10 +41,11 @@ export default function FindingsTab({ repoId, statusFilter = 'open', refreshKey 
   const q = useDebouncedValue(searchText.trim(), 300);
 
   const [severity, setSeverity] = useState('');
-  const [ecosystem, setEcosystem] = useState('');
-  const [hasFix, setHasFix] = useState('');
-  const [direct, setDirect] = useState('');
-  const [sort, setSort] = useState('severity');
+  const [ecosystem, setEcosystem] = useState([]);
+  const [hasFix, setHasFix] = useState([]);
+  const [direct, setDirect] = useState([]);
+  // No sort until the user picks a column header (the server's default order applies).
+  const [sort, setSort] = useState(null);
   const [order, setOrder] = useState('desc');
   const [page, setPage] = useState(1);
 
@@ -52,16 +61,18 @@ export default function FindingsTab({ repoId, statusFilter = 'open', refreshKey 
     let cancelled = false;
     const params = {
       status: statusFilter,
-      sort,
-      order,
       page,
       limit: PAGE_SIZE,
     };
+    if (sort) {
+      params.sort = sort;
+      params.order = order;
+    }
     if (q) params.q = q;
     if (severity) params.severity = severity;
-    if (ecosystem) params.ecosystem = ecosystem;
-    if (hasFix) params.hasFix = hasFix;
-    if (direct) params.direct = direct;
+    if (ecosystem.length) params.ecosystem = toCsv(ecosystem);
+    if (toBinary(hasFix)) params.hasFix = toBinary(hasFix);
+    if (toBinary(direct)) params.direct = toBinary(direct);
 
     setState((prev) => ({
       ...prev,
@@ -81,14 +92,15 @@ export default function FindingsTab({ repoId, statusFilter = 'open', refreshKey 
 
   const retry = useCallback(() => setReloadKey((k) => k + 1), []);
 
-  function changeFilter(setter) {
-    return (e) => {
-      setter(e.target.value);
+  function setFilter(setter) {
+    return (value) => {
+      setter(value);
       setPage(1);
     };
   }
 
-  function toggleSeverityCard(key) {
+  // Clicking a chart block filters by that severity; clicking it again clears the filter.
+  function toggleSeverity(key) {
     setSeverity((prev) => (prev === key ? '' : key));
     setPage(1);
   }
@@ -106,18 +118,15 @@ export default function FindingsTab({ repoId, statusFilter = 'open', refreshKey 
   function clearFilters() {
     setSearchText('');
     setSeverity('');
-    setEcosystem('');
-    setHasFix('');
-    setDirect('');
+    setEcosystem([]);
+    setHasFix([]);
+    setDirect([]);
     setPage(1);
   }
 
   const { status, data } = state;
-  const filtersActive = Boolean(q || severity || ecosystem || hasFix || direct);
+  const filtersActive = Boolean(q || severity || ecosystem.length || hasFix.length || direct.length);
   const counts = data?.counts || { critical: 0, high: 0, medium: 0, low: 0, none: 0, unknown: 0 };
-  const totalOpenOrIgnored =
-    counts.critical + counts.high + counts.medium + counts.low + counts.none + counts.unknown;
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1;
 
   if (status === 'loading') {
     return (
@@ -137,92 +146,37 @@ export default function FindingsTab({ repoId, statusFilter = 'open', refreshKey 
 
   return (
     <div className="findings">
-      {/* Severity summary strip (clickable cards act as quick severity filters) */}
-      <div className="findings__cards" role="list" aria-label="Findings severity summary">
-        <div className="card findings__card" role="listitem">
-          <div className="findings__card-value">{totalOpenOrIgnored}</div>
-          <div className="muted">{statusFilter === 'ignored' ? 'Total ignored' : 'Total open'}</div>
-        </div>
+      <SeverityChart
+        title={statusFilter === 'ignored' ? 'Ignored findings by severity' : 'Open findings by severity'}
+        counts={counts}
+        selected={severity}
+        onSelect={toggleSeverity}
+      />
 
-        {SEVERITY_CARDS.map((card) => {
-          const active = severity === card.key;
-          return (
-            <button
-              key={card.key}
-              type="button"
-              role="listitem"
-              aria-pressed={active}
-              className={`card findings__card findings__card--btn findings__card--${card.key}${
-                active ? ' findings__card--selected' : ''
-              }`}
-              onClick={() => toggleSeverityCard(card.key)}
-            >
-              <div className="findings__card-value">{counts[card.key] ?? 0}</div>
-              <div className="muted">{card.label}</div>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Search and dropdown filters */}
-      <div className="findings__filters" role="search">
-        <div className="field">
-          <label htmlFor="findings-search">Search</label>
-          <input
-            id="findings-search"
-            type="search"
-            placeholder="Package, GHSA, or CVE"
-            maxLength={100}
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-          />
-        </div>
-
-        <div className="field">
-          <label htmlFor="findings-severity">Severity</label>
-          <select id="findings-severity" value={severity} onChange={changeFilter(setSeverity)}>
-            <option value="">All severities</option>
-            <option value="critical">Critical</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-            <option value="unknown">Unknown</option>
-          </select>
-        </div>
-
-        <div className="field">
-          <label htmlFor="findings-ecosystem">Ecosystem</label>
-          <select id="findings-ecosystem" value={ecosystem} onChange={changeFilter(setEcosystem)}>
-            <option value="">All ecosystems</option>
-            <option value="npm">npm</option>
-            <option value="PyPI">PyPI</option>
-          </select>
-        </div>
-
-        <div className="field">
-          <label htmlFor="findings-fix">Fix status</label>
-          <select id="findings-fix" value={hasFix} onChange={changeFilter(setHasFix)}>
-            <option value="">Any fix status</option>
-            <option value="true">Fix available</option>
-            <option value="false">No fix available</option>
-          </select>
-        </div>
-
-        <div className="field">
-          <label htmlFor="findings-direct">Dependency type</label>
-          <select id="findings-direct" value={direct} onChange={changeFilter(setDirect)}>
-            <option value="">Direct and transitive</option>
-            <option value="true">Direct only</option>
-            <option value="false">Transitive only</option>
-          </select>
-        </div>
-
-        {filtersActive && (
-          <button type="button" className="btn findings__reset" onClick={clearFilters}>
-            Reset filters
-          </button>
-        )}
-      </div>
+      <FilterBar label="Filter findings">
+        <SearchField
+          id="findings-search"
+          placeholder="Search package, GHSA or CVE"
+          value={searchText}
+          onChange={setSearchText}
+        />
+        <FilterSelect
+          id="findings-ecosystem"
+          label="Ecosystem"
+          value={ecosystem}
+          onChange={setFilter(setEcosystem)}
+          options={ECOSYSTEM_OPTIONS}
+        />
+        <FilterSelect id="findings-fix" label="Fix" value={hasFix} onChange={setFilter(setHasFix)} options={FIX_OPTIONS} />
+        <FilterSelect
+          id="findings-direct"
+          label="Dependency"
+          value={direct}
+          onChange={setFilter(setDirect)}
+          options={DEPENDENCY_OPTIONS}
+        />
+        {filtersActive && <ClearFiltersButton onClick={clearFilters} />}
+      </FilterBar>
 
       {/* Findings table */}
       <div className="card findings__tablecard" aria-busy={status === 'refreshing'}>
@@ -238,22 +192,22 @@ export default function FindingsTab({ repoId, statusFilter = 'open', refreshKey 
               }
               message={
                 filtersActive
-                  ? 'Try clearing one or more filters.'
+                  ? 'Try changing or clearing the filters above.'
                   : statusFilter === 'ignored'
                     ? 'Findings you ignore from the details drawer will appear here.'
                     : 'This repository currently has zero open findings.'
               }
             />
-            {filtersActive && (
-              <button type="button" className="btn" onClick={clearFilters}>
-                Clear filters
-              </button>
-            )}
           </div>
         ) : (
           <div className="findings__scroll">
             <table className="findings__table">
               <caption className="sr-only">Repository vulnerability findings</caption>
+              <colgroup>
+                {COLUMNS.map((col) => (
+                  <col key={col.key} className={col.col} />
+                ))}
+              </colgroup>
               <thead>
                 <tr>
                   {COLUMNS.map((col) => (
@@ -296,13 +250,19 @@ export default function FindingsTab({ repoId, statusFilter = 'open', refreshKey 
                       >
                         {f.vulnId}
                       </button>
-                      <div className="muted findings__summary">{f.summary}</div>
-                      {f.cveIds?.length > 0 && (
-                        <div className="findings__cves mono">{f.cveIds.join(', ')}</div>
+                      {f.summary && (
+                        <div className="muted findings__summary truncate" title={f.summary}>
+                          {f.summary}
+                        </div>
                       )}
                     </td>
                     <td>
-                      <div className="mono">{f.package.name}@{f.package.version}</div>
+                      <div
+                        className="mono truncate"
+                        title={`${f.package.name}@${f.package.version}`}
+                      >
+                        {f.package.name}@{f.package.version}
+                      </div>
                       <div className="muted findings__pkg-meta">
                         {f.package.ecosystem} · {f.direct ? 'Direct' : 'Transitive'}
                       </div>
@@ -317,7 +277,6 @@ export default function FindingsTab({ repoId, statusFilter = 'open', refreshKey 
                         <span className="muted">No fix</span>
                       )}
                     </td>
-                    <td className="muted">{formatDate(f.published)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -325,34 +284,7 @@ export default function FindingsTab({ repoId, statusFilter = 'open', refreshKey 
           </div>
         )}
 
-        {data.total > 0 && (
-          <nav className="findings__pager" aria-label="Findings pagination">
-            <span className="muted">
-              {(data.page - 1) * data.limit + 1}-{Math.min(data.page * data.limit, data.total)} of {data.total}
-            </span>
-            <div className="findings__pager-btns">
-              <button
-                type="button"
-                className="btn btn--small"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                Previous
-              </button>
-              <span aria-live="polite">
-                Page {data.page} of {totalPages}
-              </span>
-              <button
-                type="button"
-                className="btn btn--small"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </button>
-            </div>
-          </nav>
-        )}
+        <Pager label="Findings pagination" page={data.page} pageSize={data.limit} total={data.total} onChange={setPage} />
       </div>
     </div>
   );

@@ -2,7 +2,7 @@
 // right backend paths, auth header, and Mongo documents turned into UI shapes.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { USE_FAKE_API } from './client.js';
-import { getFinding, listFindings, toFinding, updateFinding } from './findings.js';
+import { exportVulnerabilityReport, getFinding, listFindings, toFinding, updateFinding } from './findings.js';
 import { exportSbom, listComponents } from './components.js';
 
 const json = (body, init = {}) => new Response(JSON.stringify(body), {
@@ -72,6 +72,26 @@ describe.skipIf(USE_FAKE_API)('F2 API modules against the real backend', () => {
     expect(calledUrl()).toBe('/api/component/export/r1?format=cyclonedx');
     expect(filename).toBe('acme-shop-sbom.cdx.json');
     expect(await blob.text()).toContain('CycloneDX');
+  });
+
+  it('downloads the signed vulnerability report as PDF or JSON', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response('%PDF-1.4 ...', {
+        status: 200,
+        headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="acme-shop-vulnerabilities.pdf"' },
+      }),
+    );
+    const pdf = await exportVulnerabilityReport('r1', 'pdf');
+    expect(calledUrl()).toBe('/api/vulnerability/export/r1?format=pdf');
+    expect(calledInit().headers.Accept).toBe('application/pdf');
+    expect(calledInit().headers.Authorization).toBe('Bearer tok123');
+    expect(pdf.filename).toBe('acme-shop-vulnerabilities.pdf');
+
+    fetchMock.mockResolvedValueOnce(new Response('{"signature":{}}', { status: 200 }));
+    const report = await exportVulnerabilityReport('r1', 'json');
+    // No Content-Disposition: falls back to a sensible name.
+    expect(report.filename).toBe('vulnerability-report.json');
+    expect(await report.blob.text()).toContain('signature');
   });
 
   it('turns backend errors into ApiError with the code', async () => {

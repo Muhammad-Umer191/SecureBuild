@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { listComponents, exportSbom } from '../../api/components.js';
+import Pager from '../../components/Pager.jsx';
+import { ClearFiltersButton, FilterBar, FilterSelect, SearchField, toCsv } from '../../components/FilterControls.jsx';
+import StatCard, { StatCardRow } from '../../components/StatCard.jsx';
 import SeverityBadge from '../../components/SeverityBadge.jsx';
 import { Loading, ErrorState, EmptyState } from '../../components/StateMessage.jsx';
 import useDebouncedValue from '../../lib/useDebouncedValue.js';
@@ -8,6 +11,19 @@ import { formatDateTime } from '../../lib/format.js';
 import './SbomTab.css';
 
 const PAGE_SIZE = 20;
+
+const ECOSYSTEM_OPTIONS = [
+  { value: 'npm', label: 'npm' },
+  { value: 'PyPI', label: 'PyPI' },
+];
+// Summary cards double as the view filter; exactly one is selected.
+const VIEWS = [
+  { key: 'all', label: 'All components', count: (s) => s.total },
+  { key: 'direct', label: 'Direct', count: (s) => s.direct, params: { direct: 'true' } },
+  { key: 'transitive', label: 'Transitive', count: (s) => s.transitive, params: { direct: 'false' } },
+  { key: 'vulnerable', label: 'Vulnerable', count: (s) => s.vulnerable, params: { vulnerable: 'true' } },
+];
+
 const COLUMNS = [
   { key: 'name', label: 'Name', sort: 'name' },
   { key: 'version', label: 'Version' },
@@ -25,10 +41,10 @@ const COLUMNS = [
 export default function SbomTab({ repoId, scanId }) {
   const [searchText, setSearchText] = useState('');
   const q = useDebouncedValue(searchText.trim(), 300);
-  const [ecosystem, setEcosystem] = useState('');
-  const [direct, setDirect] = useState('');
-  const [vulnerableOnly, setVulnerableOnly] = useState(false);
-  const [sort, setSort] = useState('name');
+  const [ecosystem, setEcosystem] = useState([]);
+  const [view, setView] = useState('all');
+  // No sort until the user picks a column header (the server's default order applies).
+  const [sort, setSort] = useState(null);
   const [order, setOrder] = useState('asc');
   const [page, setPage] = useState(1);
 
@@ -42,12 +58,14 @@ export default function SbomTab({ repoId, scanId }) {
 
   useEffect(() => {
     let cancelled = false;
-    const params = { sort, order, page, limit: PAGE_SIZE };
+    const params = { page, limit: PAGE_SIZE, ...VIEWS.find((v) => v.key === view).params };
+    if (sort) {
+      params.sort = sort;
+      params.order = order;
+    }
     if (scanId) params.scanId = scanId;
     if (q) params.q = q;
-    if (ecosystem) params.ecosystem = ecosystem;
-    if (direct) params.direct = direct;
-    if (vulnerableOnly) params.vulnerable = 'true';
+    if (ecosystem.length) params.ecosystem = toCsv(ecosystem);
 
     setState((s) => ({ ...s, status: s.data ? 'refreshing' : 'loading', error: null }));
     listComponents(repoId, params).then(
@@ -59,15 +77,21 @@ export default function SbomTab({ repoId, scanId }) {
     return () => {
       cancelled = true;
     };
-  }, [repoId, scanId, q, ecosystem, direct, vulnerableOnly, sort, order, page, reloadKey]);
+  }, [repoId, scanId, q, ecosystem, view, sort, order, page, reloadKey]);
 
   const retry = useCallback(() => setReloadKey((k) => k + 1), []);
 
-  function changeFilter(setter) {
-    return (e) => {
-      setter(e.target.value);
+  function setFilter(setter) {
+    return (value) => {
+      setter(value);
       setPage(1);
     };
+  }
+
+  // Clicking the selected card again (or All) goes back to All.
+  function selectView(key) {
+    setView((prev) => (key === 'all' || prev === key ? 'all' : key));
+    setPage(1);
   }
 
   function toggleSort(key) {
@@ -81,9 +105,8 @@ export default function SbomTab({ repoId, scanId }) {
 
   function clearFilters() {
     setSearchText('');
-    setEcosystem('');
-    setDirect('');
-    setVulnerableOnly(false);
+    setEcosystem([]);
+    setView('all');
     setPage(1);
   }
 
@@ -101,9 +124,10 @@ export default function SbomTab({ repoId, scanId }) {
   }
 
   const { status, data } = state;
-  const filtersActive = Boolean(q || ecosystem || direct || vulnerableOnly);
-  const ecosystems = data ? Object.keys(data.summary.byEcosystem) : [];
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1;
+  const filtersActive = Boolean(q || ecosystem.length || view !== 'all');
+  // Ecosystem options carry their component counts (these used to be separate cards).
+  const byEcosystem = data?.summary.byEcosystem || {};
+  const ecosystemOptions = ECOSYSTEM_OPTIONS.map((o) => ({ ...o, count: byEcosystem[o.value] ?? 0 }));
 
   return (
     <div className="sbom">
@@ -112,8 +136,7 @@ export default function SbomTab({ repoId, scanId }) {
           <h2 className="sbom__title">Software bill of materials</h2>
           {data?.scan && (
             <p className="muted sbom__scan">
-              Latest scan {data.scan.commitSha ? <code>{data.scan.commitSha}</code> : null}
-              {data.scan.finishedAt ? ` finished ${formatDateTime(data.scan.finishedAt)}` : ''}
+              {data.scan.finishedAt ? `Latest scan finished ${formatDateTime(data.scan.finishedAt)}` : 'Latest scan'}
             </p>
           )}
         </div>
@@ -141,63 +164,39 @@ export default function SbomTab({ repoId, scanId }) {
 
       {data && (status === 'ready' || status === 'refreshing') && (
         <>
-          <div className="sbom__cards" role="list" aria-label="SBOM summary">
-            <SummaryCard label="Total components" value={data.summary.total} />
-            <SummaryCard label="Direct" value={data.summary.direct} />
-            <SummaryCard label="Transitive" value={data.summary.transitive} />
-            <SummaryCard label="Vulnerable" value={data.summary.vulnerable} emphasis={data.summary.vulnerable > 0} />
-            {ecosystems.map((eco) => (
-              <SummaryCard key={eco} label={`${eco} packages`} value={data.summary.byEcosystem[eco]} />
-            ))}
-          </div>
+          <StatCardRow label="SBOM summary">
+            {VIEWS.map((v) => {
+              const count = v.count(data.summary);
+              return (
+                <StatCard
+                  key={v.key}
+                  label={v.label}
+                  value={count}
+                  tone={v.key === 'vulnerable' && count > 0 ? 'danger' : undefined}
+                  pressed={view === v.key}
+                  onClick={() => selectView(v.key)}
+                />
+              );
+            })}
+          </StatCardRow>
 
-          <div className="sbom__filters" role="search">
-            <div className="field">
-              <label htmlFor="sbom-search">Search</label>
-              <input
-                id="sbom-search"
-                type="search"
-                placeholder="Name or purl"
-                maxLength={100}
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="sbom-eco">Ecosystem</label>
-              <select id="sbom-eco" value={ecosystem} onChange={changeFilter(setEcosystem)}>
-                <option value="">All ecosystems</option>
-                <option value="npm">npm</option>
-                <option value="PyPI">PyPI</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="sbom-direct">Dependency type</label>
-              <select id="sbom-direct" value={direct} onChange={changeFilter(setDirect)}>
-                <option value="">Direct and transitive</option>
-                <option value="true">Direct only</option>
-                <option value="false">Transitive only</option>
-              </select>
-            </div>
-            <label className="field field--check" htmlFor="sbom-vuln">
-              <input
-                id="sbom-vuln"
-                type="checkbox"
-                checked={vulnerableOnly}
-                onChange={(e) => {
-                  setVulnerableOnly(e.target.checked);
-                  setPage(1);
-                }}
-              />
-              Vulnerable only
-            </label>
-          </div>
+          <FilterBar label="Filter components">
+            <SearchField id="sbom-search" placeholder="Search name or purl" value={searchText} onChange={setSearchText} />
+            <FilterSelect
+              id="sbom-eco"
+              label="Ecosystem"
+              value={ecosystem}
+              onChange={setFilter(setEcosystem)}
+              options={ecosystemOptions}
+            />
+            {filtersActive && <ClearFiltersButton onClick={clearFilters} />}
+          </FilterBar>
 
           <div className="card sbom__tablecard" aria-busy={status === 'refreshing'}>
             {data.total === 0 ? (
               <EmptyState
                 title={filtersActive ? 'No components match these filters' : 'No components in this scan'}
-                message={filtersActive ? undefined : 'The lockfiles in this scan did not list any packages.'}
+                message={filtersActive ? 'Try changing or clearing the filters above.' : 'The lockfiles in this scan did not list any packages.'}
               />
             ) : (
               <div className="sbom__scroll">
@@ -250,39 +249,10 @@ export default function SbomTab({ repoId, scanId }) {
                 </table>
               </div>
             )}
-            {data.total > 0 && (
-              <nav className="sbom__pager" aria-label="Pagination">
-                <span className="muted">
-                  {(data.page - 1) * data.limit + 1}-{Math.min(data.page * data.limit, data.total)} of {data.total}
-                </span>
-                <div className="btn-row">
-                  <button type="button" className="btn btn--small" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                    Previous
-                  </button>
-                  <span aria-live="polite">Page {data.page} of {totalPages}</span>
-                  <button type="button" className="btn btn--small" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-                    Next
-                  </button>
-                </div>
-              </nav>
-            )}
-            {filtersActive && data.total === 0 && (
-              <div className="sbom__clear">
-                <button type="button" className="btn" onClick={clearFilters}>Clear filters</button>
-              </div>
-            )}
+            <Pager label="Components pagination" page={data.page} pageSize={data.limit} total={data.total} onChange={setPage} />
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-function SummaryCard({ label, value, emphasis }) {
-  return (
-    <div className={`card sbom__card${emphasis ? ' sbom__card--alert' : ''}`} role="listitem">
-      <div className="sbom__card-value">{value}</div>
-      <div className="muted">{label}</div>
     </div>
   );
 }
