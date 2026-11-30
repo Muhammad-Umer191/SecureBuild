@@ -18,6 +18,7 @@ export default function LoginPage({ onAuthSuccess }) {
   // Toggle between "login" and "register" modes inside the same card.
   const [mode, setMode] = useState('login');
   const [name, setName] = useState('');
+  const [organizationName, setOrganizationName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -62,7 +63,7 @@ export default function LoginPage({ onAuthSuccess }) {
       const data =
         mode === 'login'
           ? await login({ email, password })
-          : await register({ name, email, password });
+          : await register({ organizationName, name, email, password });
 
       onAuthSuccess(data.user);
     } catch (err) {
@@ -108,12 +109,19 @@ export default function LoginPage({ onAuthSuccess }) {
         <form className="auth-form" onSubmit={handleSubmit} noValidate>
           {mode === 'register' && (
             <div className="auth-field">
+              <label htmlFor="auth-organization">Organization name</label>
+              <input id="auth-organization" type="text" autoComplete="organization" placeholder="Acme Security" value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} disabled={submitting} required />
+            </div>
+          )}
+
+          {mode === 'register' && (
+            <div className="auth-field">
               <label htmlFor="auth-name">Full name</label>
               <input
                 id="auth-name"
                 type="text"
                 autoComplete="name"
-                placeholder="Ahsan Nauman"
+                placeholder="Jhon Doe"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 disabled={submitting}

@@ -12,8 +12,16 @@ async function findUserById(id, includePassword = false) {
   return query;
 }
 
-async function createUser({ name, email, password }) {
-  return User.create({ name, email, password });
+async function createUser({ name, email, password, role, organization }) {
+  return User.create({ name, email, password, role, organization });
+}
+
+async function listOrganizationUsers(organization) {
+  return User.find({ organization }).sort({ createdAt: 1 });
+}
+
+async function findOrganizationUser(userId, organization) {
+  return User.findOne({ _id: userId, organization });
 }
 
 async function updateUserPassword(user, newPassword) {
@@ -21,8 +29,8 @@ async function updateUserPassword(user, newPassword) {
   return user.save();
 }
 
-async function updateUserRole(userId, role) {
-  const user = await User.findById(userId);
+async function updateUserRole(userId, role, organization) {
+  const user = await User.findOne({ _id: userId, organization });
   if (!user) return null;
   user.role = role;
   return user.save();
@@ -32,6 +40,8 @@ module.exports = {
   findUserByEmail,
   findUserById,
   createUser,
+  listOrganizationUsers,
+  findOrganizationUser,
   updateUserPassword,
   updateUserRole,
 };

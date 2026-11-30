@@ -19,12 +19,12 @@ describe('LoginPage', () => {
   });
 
   it('submits valid login credentials and invokes onAuthSuccess', async () => {
-    const fakeUser = { id: 'u1', name: 'Ahsan', email: 'ahsan@securebuild.dev', role: 'admin' };
+    const fakeUser = { id: 'u1', name: 'Jhon Doe', email: 'jhondoe@securebuild.dev', role: 'admin' };
     vi.spyOn(authApi, 'login').mockResolvedValue({ token: 'tok', user: fakeUser });
     const onAuthSuccess = vi.fn();
 
     render(<LoginPage onAuthSuccess={onAuthSuccess} />);
-    await userEvent.type(screen.getByLabelText('Email'), 'ahsan@securebuild.dev');
+    await userEvent.type(screen.getByLabelText('Email'), 'jhondow@securebuild.dev');
     await userEvent.type(screen.getByLabelText('Password'), 'password123');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
@@ -35,8 +35,8 @@ describe('LoginPage', () => {
     render(<LoginPage onAuthSuccess={vi.fn()} />);
 
     await userEvent.click(screen.getByRole('tab', { name: 'Create account' }));
-    await userEvent.type(screen.getByLabelText('Full name'), 'Ahsan');
-    await userEvent.type(screen.getByLabelText('Email'), 'ahsan@securebuild.dev');
+    await userEvent.type(screen.getByLabelText('Full name'), 'jhondow');
+    await userEvent.type(screen.getByLabelText('Email'), 'jhondow@securebuild.dev');
     await userEvent.type(screen.getByLabelText('Password'), 'short');
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
 

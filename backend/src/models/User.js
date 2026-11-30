@@ -23,6 +23,12 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: 100,
     },
+    organization: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Organization',
+      required: false,
+      index: true,
+    },
     role: {
       type: String,
       enum: ['admin', 'analyst', 'viewer'],

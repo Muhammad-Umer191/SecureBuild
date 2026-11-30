@@ -10,6 +10,7 @@ import FindingsTab from './features/findings/FindingsTab.jsx';
 import FindingDetailDrawer from './features/findings/FindingDetailDrawer.jsx';
 import SbomTab from './features/sbom/SbomTab.jsx';
 import ScanHistoryTab from './features/scans/ScanHistoryTab.jsx';
+import UsersPage from './features/users/UsersPage.jsx';
 import { formatDateTime } from './lib/format.js';
 import { safeHttpUrl } from './lib/safeUrl.js';
 import './App.css';
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'repos', label: 'Repositories' },
   { id: 'audit', label: 'Audit log', adminOnly: true },
+  { id: 'users', label: 'Users', adminOnly: true },
 ];
 
 export default function App() {
@@ -328,6 +330,8 @@ export default function App() {
           <main className="shell__content">
             <AuditLogPage currentUser={user} repos={repoState.items} />
           </main>
+        ) : currentView === 'users' ? (
+          <UsersPage currentUser={user} />
         ) : repoState.status === 'error' ? (
           <main className="shell__content">
             <div className="card">

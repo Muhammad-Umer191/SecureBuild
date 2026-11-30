@@ -1,6 +1,7 @@
 // Re-export all models for convenience.
 module.exports = {
   User: require('./User'),
+  Organization: require('./Organization'),
   Repo: require('./Repo'),
   Scan: require('./Scan'),
   Finding: require('./Finding'),
