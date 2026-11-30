@@ -1,9 +1,16 @@
 const Joi = require('joi');
 
 const register = Joi.object({
+  organizationName: Joi.string().trim().min(1).max(120).allow(''),
   name: Joi.string().trim().min(1).max(100).required(),
   email: Joi.string().trim().email().required(),
   password: Joi.string().min(8).max(128).required(),
+});
+
+const createUser = Joi.object({
+  name: Joi.string().trim().min(1).max(100).required(),
+  email: Joi.string().trim().email().required(),
+  role: Joi.string().valid('admin', 'analyst', 'viewer').required(),
 });
 
 const login = Joi.object({
@@ -22,4 +29,4 @@ const updateUserRole = Joi.object({
   role: Joi.string().valid('admin', 'analyst', 'viewer').required(),
 });
 
-module.exports = { register, login, changePassword, updateUserRole };
+module.exports = { register, login, changePassword, updateUserRole, createUser };

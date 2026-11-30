@@ -32,12 +32,12 @@ describe('portal API clients (live backend routes)', () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ token: 'jwt-abc', user: { id: '1', name: 'Ahsan', email: 'a@b.com' } }), {
+        new Response(JSON.stringify({ token: 'jwt-abc', user: { id: '1', name: 'jhondow', email: 'a@b.com' } }), {
           status: 200,
         }),
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ user: { id: '1', name: 'Ahsan', email: 'a@b.com' } }), { status: 200 }),
+        new Response(JSON.stringify({ user: { id: '1', name: 'jhondow', email: 'a@b.com' } }), { status: 200 }),
       );
     vi.stubGlobal('fetch', fetchMock);
 
@@ -46,7 +46,7 @@ describe('portal API clients (live backend routes)', () => {
     expect(logged.user.role).toBe('analyst');
 
     const me = await getMe();
-    expect(me).toMatchObject({ id: '1', name: 'Ahsan', role: 'analyst' });
+    expect(me).toMatchObject({ id: '1', name: 'jhondow', role: 'analyst' });
 
     logout();
     expect(window.localStorage.getItem('sb_token')).toBeNull();
@@ -57,10 +57,10 @@ describe('portal API clients (live backend routes)', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ token: 'jwt-new', user: { _id: 'u2', name: 'Ahsan' } }), { status: 201 }),
+        new Response(JSON.stringify({ token: 'jwt-new', user: { _id: 'u2', name: 'jhondow' } }), { status: 201 }),
       ),
     );
-    const res = await register({ name: 'Ahsan', email: 'ahsan@b.com', password: 'password123' });
+    const res = await register({ name: 'jhondow', email: 'jhondow@b.com', password: 'password123' });
     expect(window.localStorage.getItem('sb_token')).toBe('jwt-new');
     expect(res.user).toMatchObject({ id: 'u2', role: 'analyst' });
   });

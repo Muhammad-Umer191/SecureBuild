@@ -22,6 +22,8 @@ router.post('/register', authLimiter, validate(schemas.register), ctrl.register)
 router.post('/login', authLimiter, validate(schemas.login), ctrl.login);
 router.post('/changePassword', authenticate, validate(schemas.changePassword), ctrl.changePassword);
 router.get('/me', authenticate, ctrl.me);
+router.get('/users', authenticate, authorizeRole('admin'), ctrl.listUsers);
+router.post('/users', authenticate, authorizeRole('admin'), validate(schemas.createUser), ctrl.createUser);
 router.patch('/users/:userId/role', authenticate, authorizeRole('admin'), validate(schemas.updateUserRole), ctrl.updateRole);
 
 module.exports = router;

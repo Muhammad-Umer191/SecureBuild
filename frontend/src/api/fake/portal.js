@@ -12,7 +12,7 @@ const failLater = (status, code, message) =>
 
 // Pre-seeded demo users covering every role supported by FindingDetailDrawer.
 const SEED_USERS = [
-  { id: '665000000000000000000a01', name: 'Ahsan (Admin)', email: 'admin@securebuild.dev', password: 'password123', role: 'admin' },
+  { id: '665000000000000000000a01', name: 'jhondow (Admin)', email: 'admin@securebuild.dev', password: 'password123', role: 'admin' },
   { id: '665000000000000000000a02', name: 'Umer (Analyst)', email: 'analyst@securebuild.dev', password: 'password123', role: 'analyst' },
   { id: '665000000000000000000a03', name: 'Guest (Viewer)', email: 'viewer@securebuild.dev', password: 'password123', role: 'viewer' },
 ];
@@ -167,7 +167,7 @@ export async function login({ email, password }) {
   return wait({ token: makeFakeToken(found.id), user: publicUser(found) });
 }
 
-export async function register({ name, email, password }) {
+export async function register({ organizationName, name, email, password }) {
   const cleanName = String(name || '').trim();
   const normalizedEmail = String(email || '').trim().toLowerCase();
 
@@ -183,16 +183,51 @@ export async function register({ name, email, password }) {
   }
 
   nextCounter += 1;
+  const userId = `665000000000000000000a${nextCounter}`;
   const created = {
-    id: `665000000000000000000a${nextCounter}`,
+    id: userId,
     name: cleanName,
     email: normalizedEmail,
     password,
-    role: 'analyst',
+    role: 'admin',
+    organizationId: `org-${userId}`,
+    organizationName: organizationName?.trim() || `${cleanName}'s organization`,
   };
   users.push(created);
 
   return wait({ token: makeFakeToken(created.id), user: publicUser(created) });
+}
+
+export async function listUsers() {
+  if (currentUser()?.role !== 'admin') return failLater(403, 'FORBIDDEN', 'Admin access required.');
+  return wait({ items: clone(users.filter((u) => u.organizationId === currentUser().organizationId).map(publicUser)) });
+}
+
+export async function createUser({ name, email, role }) {
+  const actor = currentUser();
+  if (actor?.role !== 'admin') return failLater(403, 'FORBIDDEN', 'Admin access required.');
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (users.some((u) => u.email.toLowerCase() === normalizedEmail)) return failLater(409, 'DUPLICATE', 'Email already registered.');
+  const password = `${cryptoRandomPassword()}`;
+  nextCounter += 1;
+  const user = { id: `665000000000000000000a${nextCounter}`, name: name.trim(), email: normalizedEmail, password, role, organizationId: actor.organizationId };
+  users.push(user);
+  return wait({ user: publicUser(user), password });
+}
+
+function cryptoRandomPassword() {
+  const bytes = new Uint8Array(18);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 20);
+}
+
+export async function updateUserRole(userId, role) {
+  const actor = currentUser();
+  const user = users.find((u) => u.id === userId && u.organizationId === actor?.organizationId);
+  if (actor?.role !== 'admin') return failLater(403, 'FORBIDDEN', 'Admin access required.');
+  if (!user) return failLater(404, 'NOT_FOUND', 'User not found.');
+  user.role = role;
+  return wait({ user: publicUser(user) });
 }
 
 export async function getMe() {
