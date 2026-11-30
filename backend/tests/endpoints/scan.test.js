@@ -158,3 +158,35 @@ describe('Scan – POST /api/scan/refreshRepo/:repoId', () => {
     expect(res.status).toBe(404);
   });
 });
+
+// ── recoverStaleScans ────────────────────────────────────────────────────────
+describe('Scan recovery – recoverStaleScans', () => {
+  it('marks orphaned queued/running scans as failed and resets scanning repos', async () => {
+    const { dispatchScanJob } = require('../../src/worker/index');
+    dispatchScanJob.mockImplementationOnce(() => ({ on: jest.fn(), send: jest.fn(), unref: jest.fn() }));
+
+    const { Repo, Scan } = require('../../src/models');
+    const { recoverStaleScans } = require('../../src/queries/scanQueries');
+    const token = await getToken();
+
+    const add = await request(app).post('/api/scan/addRepo')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ url: 'https://github.com/acme/crashed-mid-scan' });
+
+    const { scansRecovered, reposRecovered } = await recoverStaleScans();
+    expect(scansRecovered).toBeGreaterThanOrEqual(1);
+    expect(reposRecovered).toBeGreaterThanOrEqual(1);
+
+    const repo = await Repo.findById(add.body.repo._id);
+    const scan = await Scan.findById(add.body.scan._id);
+    expect(repo.status).toBe('error');
+    expect(scan.status).toBe('failed');
+    expect(scan.error).toMatch(/interrupted by server restart/i);
+    expect(scan.finishedAt).toBeTruthy();
+
+    // Refresh should now be unblocked
+    const refreshRes = await request(app).post(`/api/scan/refreshRepo/${repo._id}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(refreshRes.status).toBe(202);
+  });
+});
