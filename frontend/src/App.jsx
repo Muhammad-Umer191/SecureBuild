@@ -3,6 +3,7 @@ import { getMe, logout } from './api/auth.js';
 import { exportVulnerabilityReport, listFindings } from './api/findings.js';
 import { listSecrets } from './api/secrets.js';
 import { deleteRepo, listRepos, triggerScan } from './api/repos.js';
+import { evaluateRepoPolicy } from './api/policy.js';
 import { EmptyState, ErrorState, Loading } from './components/StateMessage.jsx';
 import RowActionsMenu from './components/RowActionsMenu.jsx';
 import Tabs from './components/Tabs.jsx';
@@ -13,6 +14,8 @@ import AddRepoModal from './features/repos/AddRepoModal.jsx';
 import DashboardPage from './features/dashboard/DashboardPage.jsx';
 import FindingsTab from './features/findings/FindingsTab.jsx';
 import FindingDetailDrawer from './features/findings/FindingDetailDrawer.jsx';
+import PolicyBanner from './features/policy/PolicyBanner.jsx';
+import PolicyPage from './features/policy/PolicyPage.jsx';
 import SbomTab from './features/sbom/SbomTab.jsx';
 import ScanHistoryTab from './features/scans/ScanHistoryTab.jsx';
 import SecretsTab from './features/secrets/SecretsTab.jsx';
@@ -36,6 +39,7 @@ export const UNDO_WINDOW_MS = 8000;
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard' },
+  { id: 'policy', label: 'Policy', adminOnly: true },
   { id: 'audit', label: 'Audit log', adminOnly: true },
   { id: 'users', label: 'Users', adminOnly: true },
 ];
@@ -230,6 +234,27 @@ export default function App() {
       }
     }
     if (repoId === activeRepoId) setRefreshKey((k) => k + 1);
+  }
+
+  async function handleEvaluatePolicy() {
+    if (!activeRepoId) return;
+    setBusyAction(true);
+    setActionError(null);
+    try {
+      const { policyResult } = await evaluateRepoPolicy(activeRepoId);
+      setRepoState((prev) => ({
+        ...prev,
+        items: prev.items.map((r) =>
+          r.id === activeRepoId && r.lastScan
+            ? { ...r, lastScan: { ...r.lastScan, policyResult } }
+            : r,
+        ),
+      }));
+    } catch (err) {
+      setActionError(err?.message || 'Could not evaluate build policy.');
+    } finally {
+      setBusyAction(false);
+    }
   }
 
   const user = authState.user;
@@ -487,6 +512,8 @@ export default function App() {
               onRetry={loadRepos}
             />
           </main>
+        ) : currentView === 'policy' ? (
+          <PolicyPage currentUser={user} />
         ) : currentView === 'audit' ? (
           <main className="shell__content">
             <AuditLogPage currentUser={user} repos={repoState.items} />
@@ -528,6 +555,12 @@ export default function App() {
           </main>
         ) : (
           <>
+            <PolicyBanner
+              policyResult={activeRepo.lastScan?.policyResult}
+              canEdit={canEdit}
+              busy={busyAction || isScanning}
+              onReevaluate={handleEvaluatePolicy}
+            />
             <Tabs
               label="Repository views"
               tabs={TABS.map((t) => ({ ...t, count: tabCount(t.id) }))}

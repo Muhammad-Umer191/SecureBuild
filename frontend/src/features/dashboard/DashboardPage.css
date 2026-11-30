@@ -53,6 +53,10 @@
   width: 130px;
 }
 
+.repos__col--policy {
+  width: 100px;
+}
+
 .repos__col--date {
   width: 200px;
 }
@@ -141,4 +145,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.repos__policy {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.repos__policy--pass {
+  background: #e6f6ec;
+  color: var(--color-success);
+}
+
+.repos__policy--fail {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
 }

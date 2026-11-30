@@ -41,6 +41,37 @@ const scanSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    policyResult: {
+      type: new mongoose.Schema(
+        {
+          decision: { type: String, enum: ['PASS', 'FAIL'], required: true },
+          policyVersion: { type: Number, required: true },
+          evaluatedAt: { type: Date, required: true },
+          thresholds: {
+            maxCritical: { type: Number, required: true },
+            maxHigh: { type: Number, required: true },
+            blockOnSecrets: { type: Boolean, required: true },
+          },
+          counts: {
+            critical: { type: Number, required: true },
+            high: { type: Number, required: true },
+            openSecrets: { type: Number, required: true },
+          },
+          checks: [
+            {
+              _id: false,
+              ruleName: { type: String, required: true },
+              passed: { type: Boolean, required: true },
+              actual: { type: Number, required: true },
+              threshold: { type: String, required: true },
+              reason: { type: String, required: true },
+            },
+          ],
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
   },
   { timestamps: true },
 );

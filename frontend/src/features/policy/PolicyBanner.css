@@ -1,0 +1,92 @@
+.policy-banner {
+  margin: var(--space-4) var(--space-5) 0;
+  padding: var(--space-3) var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  border-left-width: 4px;
+}
+
+.policy-banner--pass {
+  border-left-color: var(--color-success);
+}
+
+.policy-banner--fail {
+  border-left-color: var(--color-danger);
+}
+
+.policy-banner__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.policy-banner__status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.policy-pill {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.policy-pill--pass {
+  background: #e6f6ec;
+  color: var(--color-success);
+}
+
+.policy-pill--fail {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.policy-banner__meta {
+  font-size: 12.5px;
+}
+
+.policy-banner__checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.policy-banner__check {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.policy-check-dot {
+  font-weight: 700;
+  flex: none;
+}
+
+.policy-check-dot--pass {
+  color: var(--color-success);
+}
+
+.policy-check-dot--fail {
+  color: var(--color-danger);
+}
+
+.policy-banner__rule {
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .policy-banner {
+    margin-left: var(--space-4);
+    margin-right: var(--space-4);
+  }
+}

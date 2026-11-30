@@ -9,4 +9,5 @@ module.exports = {
   Component: require('./Component'),
   CveCache: require('./CveCache'),
   AuditLog: require('./AuditLog'),
+  Policy: require('./Policy'),
 };
