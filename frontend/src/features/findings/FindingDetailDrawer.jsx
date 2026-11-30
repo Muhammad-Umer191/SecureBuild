@@ -8,20 +8,19 @@ import { parseCvssVector } from '../../lib/cvss.js';
 import { upgradeCommands } from '../../lib/upgradeCommand.js';
 import { safeHttpUrl } from '../../lib/safeUrl.js';
 import { formatDate, formatDateTime } from '../../lib/format.js';
+import IgnoreReasonDialog from '../../components/IgnoreReasonDialog.jsx';
 import './FindingDetailDrawer.css';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export const REASON_MIN = 5;
-export const REASON_MAX = 500;
+// Must match the slide-out animation in FindingDetailDrawer.css.
+const CLOSE_MS = 200;
 
-export function validateReason(raw) {
-  const len = raw.trim().length;
-  if (len < REASON_MIN) return `Please enter at least ${REASON_MIN} characters.`;
-  if (len > REASON_MAX) return `Please keep the reason under ${REASON_MAX} characters (currently ${len}).`;
-  return null;
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
+
 
 /**
  * Right-side slide-over with everything about one finding.
@@ -33,6 +32,21 @@ export default function FindingDetailDrawer({ findingId, role, onClose, onChange
   const closeRef = useRef(null);
   const openerRef = useRef(typeof document !== 'undefined' ? document.activeElement : null);
   const [state, setState] = useState({ status: 'loading', finding: null, error: null });
+  const [closing, setClosing] = useState(false);
+  const [ignoreOpen, setIgnoreOpen] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusError, setStatusError] = useState(null);
+  const statusBtnRef = useRef(null);
+  const canModify = role === 'admin' || role === 'analyst';
+
+  // Slide the panel out, then unmount. Every way of closing goes through here.
+  const closingRef = useRef(false);
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    window.setTimeout(onClose, prefersReducedMotion() ? 0 : CLOSE_MS);
+  }, [onClose]);
 
   const load = useCallback(() => {
     let cancelled = false;
@@ -69,7 +83,7 @@ export default function FindingDetailDrawer({ findingId, role, onClose, onChange
   function onKeyDown(e) {
     if (e.key === 'Escape') {
       e.stopPropagation();
-      onClose();
+      requestClose();
       return;
     }
     if (e.key !== 'Tab') return;
@@ -97,11 +111,29 @@ export default function FindingDetailDrawer({ findingId, role, onClose, onChange
     onChanged?.(updated);
   }
 
+  async function reopen() {
+    setStatusBusy(true);
+    setStatusError(null);
+    try {
+      handleUpdated(await updateFinding(f.id, { status: 'open' }));
+    } catch (e) {
+      setStatusError(e?.message || 'Could not re-open the finding.');
+    } finally {
+      setStatusBusy(false);
+    }
+  }
+
+  // After the ignore dialog closes (or the status flips), keep focus on the header action.
+  function closeIgnoreDialog() {
+    setIgnoreOpen(false);
+    window.requestAnimationFrame?.(() => statusBtnRef.current?.focus());
+  }
+
   const f = state.finding;
 
   return createPortal(
-    <div className="drawer-root" onKeyDown={onKeyDown}>
-      <div className="drawer-backdrop" data-testid="drawer-backdrop" onClick={onClose} />
+    <div className={`drawer-root${closing ? ' drawer-root--closing' : ''}`} onKeyDown={onKeyDown}>
+      <div className="drawer-backdrop" data-testid="drawer-backdrop" onClick={requestClose} />
       <aside
         ref={panelRef}
         className="drawer"
@@ -117,10 +149,54 @@ export default function FindingDetailDrawer({ findingId, role, onClose, onChange
             </h2>
             {f ? <p className="drawer__summary">{f.summary}</p> : null}
           </div>
-          <button ref={closeRef} type="button" className="btn drawer__close" onClick={onClose} aria-label="Close finding details">
-            Close
-          </button>
+          <div className="drawer__actions">
+            {f && canModify && f.status !== 'ignored' && (
+              <button
+                ref={statusBtnRef}
+                type="button"
+                className="btn btn--primary drawer__btn"
+                onClick={() => setIgnoreOpen(true)}
+              >
+                <svg className="drawer__btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M2 2l12 12M6.6 3.6A6.6 6.6 0 0 1 8 3.5c3.5 0 6 3.2 6.5 4.5a8 8 0 0 1-1.9 2.6M4.2 4.9A8.3 8.3 0 0 0 1.5 8c.5 1.3 3 4.5 6.5 4.5a6.4 6.4 0 0 0 2.6-.5" />
+                  <path d="M6.6 6.6a2 2 0 0 0 2.8 2.8" />
+                </svg>
+                Ignore finding
+              </button>
+            )}
+            {f && canModify && f.status === 'ignored' && (
+              <button
+                ref={statusBtnRef}
+                type="button"
+                className="btn btn--primary drawer__btn"
+                disabled={statusBusy}
+                onClick={reopen}
+              >
+                <svg className="drawer__btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.5v3h3" />
+                </svg>
+                {statusBusy ? 'Re-opening...' : 'Re-open'}
+              </button>
+            )}
+            <button
+              ref={closeRef}
+              type="button"
+              className="btn drawer__btn drawer__close"
+              onClick={requestClose}
+              aria-label="Close finding details"
+            >
+              <svg className="drawer__btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+              Close
+            </button>
+          </div>
         </header>
+        {statusError && (
+          <p role="alert" className="field-error drawer__status-error">
+            {statusError}
+          </p>
+        )}
 
         <div className="drawer__body">
           {state.status === 'loading' && <Loading label="Loading finding..." />}
@@ -130,9 +206,28 @@ export default function FindingDetailDrawer({ findingId, role, onClose, onChange
           {state.status === 'error' && (
             <ErrorState title="Could not load this finding" message={state.error?.message} onRetry={load} />
           )}
-          {state.status === 'ready' && f && <FindingContent finding={f} role={role} onUpdated={handleUpdated} />}
+          {state.status === 'ready' && f && <FindingContent finding={f} />}
         </div>
       </aside>
+
+      {ignoreOpen && f && (
+        <IgnoreReasonDialog
+          title={`Ignore ${f.vulnId}?`}
+          description={
+            <>
+              It will be hidden from open findings for <span className="mono">{f.package.name}</span> in this
+              repository, including in later scans. You can re-open it at any time.
+            </>
+          }
+          confirmLabel="Ignore finding"
+          placeholder="e.g. Only used in test tooling, not shipped to production"
+          onCancel={closeIgnoreDialog}
+          onConfirm={async (reason) => {
+            handleUpdated(await updateFinding(f.id, { status: 'ignored', reason }));
+            closeIgnoreDialog();
+          }}
+        />
+      )}
     </div>,
     document.body,
   );
@@ -147,10 +242,9 @@ function Section({ title, children }) {
   );
 }
 
-function FindingContent({ finding: f, role, onUpdated }) {
+function FindingContent({ finding: f }) {
   const cvss = parseCvssVector(f.cvssVector);
   const fixCommands = f.recommendedFix ? upgradeCommands(f.package.ecosystem, f.package.name, f.recommendedFix) : null;
-  const canModify = role === 'admin' || role === 'analyst';
   const path = Array.isArray(f.dependencyPath) ? f.dependencyPath : [];
 
   return (
@@ -162,6 +256,17 @@ function FindingContent({ finding: f, role, onUpdated }) {
         </span>
         {f.status === 'ignored' && <span className="tag tag--ignored">Ignored</span>}
       </div>
+
+      {f.status === 'ignored' && (
+        <div className="drawer__ignored">
+          <p>This finding is ignored{f.ignore?.at ? ` since ${formatDateTime(f.ignore.at)}` : ''}.</p>
+          {f.ignore?.reason && (
+            <p className="drawer__ignored-reason" data-testid="ignore-reason">
+              Reason: {f.ignore.reason}
+            </p>
+          )}
+        </div>
+      )}
 
       <Section title="Severity">
         {f.cvssVector ? (
@@ -301,8 +406,6 @@ function FindingContent({ finding: f, role, onUpdated }) {
           <div><dt>First seen</dt><dd>{formatDate(f.firstSeenAt)}</dd></div>
         </dl>
       </Section>
-
-      <IgnoreSection finding={f} canModify={canModify} onUpdated={onUpdated} />
     </>
   );
 }
@@ -331,118 +434,5 @@ function CveItem({ cve }) {
         </>
       )}
     </li>
-  );
-}
-
-function IgnoreSection({ finding: f, canModify, onUpdated }) {
-  const [step, setStep] = useState('idle'); // idle | editing | confirming
-  const [reason, setReason] = useState('');
-  const [touched, setTouched] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const reasonId = useId();
-  const errId = useId();
-  const validation = validateReason(reason);
-  const showValidation = touched && validation;
-
-  async function submit(body) {
-    setBusy(true);
-    setError(null);
-    try {
-      const updated = await updateFinding(f.id, body);
-      setStep('idle');
-      setReason('');
-      setTouched(false);
-      onUpdated(updated);
-    } catch (e) {
-      setError(e?.message || 'Could not update the finding.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function onContinue(e) {
-    e.preventDefault();
-    setTouched(true);
-    if (validation) return;
-    setStep('confirming');
-  }
-
-  if (f.status === 'ignored') {
-    return (
-      <Section title="Ignored">
-        <p>
-          This finding is ignored{f.ignore?.at ? ` since ${formatDateTime(f.ignore.at)}` : ''}.
-        </p>
-        {f.ignore?.reason && (
-          <p className="drawer__details" data-testid="ignore-reason">Reason: {f.ignore.reason}</p>
-        )}
-        {canModify && (
-          <button type="button" className="btn" disabled={busy} onClick={() => submit({ status: 'open' })}>
-            Re-open
-          </button>
-        )}
-        {error && <p role="alert" className="field-error">{error}</p>}
-      </Section>
-    );
-  }
-
-  if (!canModify) return null;
-
-  return (
-    <Section title="Ignore this finding">
-      {step === 'idle' && (
-        <button type="button" className="btn" onClick={() => setStep('editing')}>
-          Ignore finding
-        </button>
-      )}
-
-      {step === 'editing' && (
-        <form onSubmit={onContinue} noValidate>
-          <label htmlFor={reasonId} className="drawer__label">
-            Reason ({REASON_MIN}-{REASON_MAX} characters)
-          </label>
-          <textarea
-            id={reasonId}
-            className="reason-input"
-            rows={4}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            onBlur={() => setTouched(true)}
-            aria-invalid={showValidation ? 'true' : 'false'}
-            aria-describedby={showValidation ? errId : undefined}
-          />
-          <div className="reason-meta">
-            <span className="muted">{reason.trim().length}/{REASON_MAX}</span>
-          </div>
-          {showValidation && (
-            <p id={errId} role="alert" className="field-error">{validation}</p>
-          )}
-          <div className="btn-row">
-            <button type="submit" className="btn btn--primary">Continue</button>
-            <button type="button" className="btn" onClick={() => { setStep('idle'); setTouched(false); }}>Cancel</button>
-          </div>
-        </form>
-      )}
-
-      {step === 'confirming' && (
-        <div role="group" aria-label="Confirm ignoring this finding">
-          <p>Ignore <strong>{f.vulnId}</strong> for <span className="mono">{f.package.name}</span> in this repository? It will stay ignored in later scans.</p>
-          <blockquote className="drawer__details">{reason.trim()}</blockquote>
-          <div className="btn-row">
-            <button
-              type="button"
-              className="btn btn--danger"
-              disabled={busy}
-              onClick={() => submit({ status: 'ignored', reason: reason.trim() })}
-            >
-              {busy ? 'Ignoring...' : 'Confirm ignore'}
-            </button>
-            <button type="button" className="btn" disabled={busy} onClick={() => setStep('editing')}>Back</button>
-          </div>
-        </div>
-      )}
-      {error && <p role="alert" className="field-error">{error}</p>}
-    </Section>
   );
 }

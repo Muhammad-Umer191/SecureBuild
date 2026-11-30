@@ -29,11 +29,14 @@ describe('SbomTab', () => {
     render(<SbomTab repoId="r1" />);
     expect(screen.getByRole('status')).toHaveTextContent(/loading/i);
 
-    const summary = await screen.findByRole('list', { name: 'SBOM summary' });
-    const cards = within(summary).getAllByRole('listitem').map((c) => c.textContent);
-    expect(cards).toEqual(expect.arrayContaining([
-      '312Total components', '18Direct', '294Transitive', '7Vulnerable', '300npm packages', '12PyPI packages',
-    ]));
+    const summary = await screen.findByRole('region', { name: 'SBOM summary' });
+    const cards = within(summary).getAllByRole('button');
+    expect(cards.map((c) => c.textContent)).toEqual(['All components312', 'Direct18', 'Transitive294', 'Vulnerable7']);
+    // "All" is selected by default; ecosystems are no longer separate cards.
+    expect(cards[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText(/npm packages/)).not.toBeInTheDocument();
+    // No commit hash in the scan line.
+    expect(screen.getByText(/Latest scan finished/)).not.toHaveTextContent('a1b2c3d');
 
     const rows = screen.getAllByRole('row');
     expect(rows).toHaveLength(3); // header + 2
@@ -43,7 +46,9 @@ describe('SbomTab', () => {
     expect(qsRow.getByText('High')).toBeInTheDocument(); // text label, not colour only
     expect(qsRow.getByText('pkg:npm/qs@6.5.2')).toHaveClass('mono');
     expect(screen.getByText('Unknown', { selector: 'span.muted' })).toBeInTheDocument(); // no license info
-    expect(listComponents).toHaveBeenCalledWith('r1', expect.objectContaining({ sort: 'name', order: 'asc', page: 1 }));
+    // No sort until a header is clicked.
+    expect(listComponents.mock.lastCall[1]).not.toHaveProperty('sort');
+    expect(listComponents).toHaveBeenCalledWith('r1', expect.objectContaining({ page: 1 }));
   });
 
   it('calls the API with the right params when filters change', async () => {
@@ -51,14 +56,37 @@ describe('SbomTab', () => {
     render(<SbomTab repoId="r1" />);
     await screen.findByRole('table');
 
-    await user.selectOptions(screen.getByLabelText('Ecosystem'), 'npm');
+    await user.click(screen.getByRole('button', { name: /^Ecosystem:/ }));
+    // Each ecosystem option shows its component count.
+    expect(screen.getByRole('option', { name: 'npm (300)' })).toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: /^npm/ }));
     await waitFor(() => expect(listComponents).toHaveBeenLastCalledWith('r1', expect.objectContaining({ ecosystem: 'npm' })));
+    // Several ecosystems at once go as a comma list.
+    await user.click(screen.getByRole('option', { name: /^PyPI/ }));
+    await waitFor(() => expect(listComponents).toHaveBeenLastCalledWith('r1', expect.objectContaining({ ecosystem: 'npm,PyPI' })));
+    await user.keyboard('{Escape}');
 
-    await user.selectOptions(screen.getByLabelText('Dependency type'), 'false');
-    await waitFor(() => expect(listComponents).toHaveBeenLastCalledWith('r1', expect.objectContaining({ ecosystem: 'npm', direct: 'false' })));
+    // The cards are the dependency / vulnerable filter (no separate dropdown or toggle).
+    expect(screen.queryByRole('button', { name: /^Dependency:/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Vulnerable only')).not.toBeInTheDocument();
+    const summary = within(screen.getByRole('region', { name: 'SBOM summary' }));
 
-    await user.click(screen.getByLabelText('Vulnerable only'));
-    await waitFor(() => expect(listComponents).toHaveBeenLastCalledWith('r1', expect.objectContaining({ vulnerable: 'true' })));
+    await user.click(summary.getByRole('button', { name: /^Transitive/ }));
+    await waitFor(() =>
+      expect(listComponents).toHaveBeenLastCalledWith('r1', expect.objectContaining({ ecosystem: 'npm,PyPI', direct: 'false' })),
+    );
+
+    await user.click(summary.getByRole('button', { name: /^Vulnerable/ }));
+    await waitFor(() => {
+      expect(listComponents).toHaveBeenLastCalledWith('r1', expect.objectContaining({ vulnerable: 'true' }));
+      expect(listComponents.mock.lastCall[1]).not.toHaveProperty('direct');
+    });
+    expect(summary.getByRole('button', { name: /^Vulnerable/ })).toHaveAttribute('aria-pressed', 'true');
+
+    // Clicking the selected card again goes back to All.
+    await user.click(summary.getByRole('button', { name: /^Vulnerable/ }));
+    await waitFor(() => expect(listComponents.mock.lastCall[1]).not.toHaveProperty('vulnerable'));
+    expect(summary.getByRole('button', { name: /^All components/ })).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(screen.getByRole('button', { name: /vulnerabilities/i }));
     await waitFor(() => expect(listComponents).toHaveBeenLastCalledWith('r1', expect.objectContaining({ sort: 'vulns', order: 'desc', page: 1 })));
@@ -89,10 +117,12 @@ describe('SbomTab', () => {
     listComponents.mockResolvedValue(makeComponentsResponse([], { total: 0 }));
     const user = userEvent.setup();
     render(<SbomTab repoId="r1" />);
-    await user.click(await screen.findByLabelText('Vulnerable only'));
+    await user.click(await screen.findByRole('button', { name: /^Vulnerable/ }));
     expect(await screen.findByText('No components match these filters')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    await waitFor(() => expect(screen.getByLabelText('Vulnerable only')).not.toBeChecked());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /^All components/ })).toHaveAttribute('aria-pressed', 'true'),
+    );
   });
 
   it('shows the no-scan state', async () => {

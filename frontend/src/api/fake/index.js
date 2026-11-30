@@ -155,3 +155,26 @@ export async function exportSbom() {
   const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/vnd.cyclonedx+json' });
   return wait({ blob, filename: 'demo-repo-sbom.cdx.json' });
 }
+
+/** Offline demo stand-in for the signed report. Not actually signed (there is no key in the browser). */
+export async function exportVulnerabilityReport(_repoId, format = 'json') {
+  const report = {
+    report: {
+      generatedAt: new Date().toISOString(),
+      repository: 'demo-repo',
+      scan: { id: SCAN.id, finishedAt: SCAN.finishedAt, commitSha: SCAN.commitSha },
+      vulnerabilities: findings.map((f) => ({
+        vulnId: f.vulnId, severity: f.severity, score: f.score, status: f.status,
+        package: `${f.package.name}@${f.package.version}`, recommendedFix: f.recommendedFix,
+      })),
+    },
+    signature: { algorithm: 'RSA-SHA256', value: 'demo-mode-unsigned' },
+  };
+  if (format === 'pdf') {
+    const text = 'Demo vulnerability report (offline mode, unsigned)';
+    const pdf = `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length ${text.length + 30}>>stream\nBT /F1 14 Tf 72 720 Td (${text}) Tj ET\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF`;
+    return wait({ blob: new Blob([pdf], { type: 'application/pdf' }), filename: 'demo-repo-vulnerabilities.pdf' });
+  }
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+  return wait({ blob, filename: 'demo-repo-vulnerabilities.json' });
+}

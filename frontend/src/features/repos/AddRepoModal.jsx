@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { addRepo, validateRepoUrl } from '../../api/repos.js';
-import './AddRepoModal.css';
+import '../../components/Modal.css';
 
 /**
  * Modal dialog for adding a GitHub repository to the dashboard.

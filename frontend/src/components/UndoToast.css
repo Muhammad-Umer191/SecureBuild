@@ -1,0 +1,89 @@
+.undo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-5);
+  transform: translateX(-50%);
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: calc(100vw - 32px);
+  padding: 10px 10px 10px 16px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: #1b1d2a;
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(20, 22, 40, 0.25);
+  font-size: 13.5px;
+}
+
+.undo-toast__message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.undo-toast__undo {
+  flex: none;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: #b9adff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.undo-toast__undo:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.undo-toast__close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: #aab0c4;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.undo-toast__close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.undo-toast__undo:focus-visible,
+.undo-toast__close:focus-visible {
+  outline: 2px solid #b9adff;
+  outline-offset: 1px;
+}
+
+.undo-toast__timer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: #b9adff;
+  transform-origin: left;
+  animation: undo-toast-countdown linear forwards;
+}
+
+@keyframes undo-toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .undo-toast__timer {
+    animation: none;
+  }
+}

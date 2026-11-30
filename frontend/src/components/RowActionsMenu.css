@@ -1,0 +1,113 @@
+.row-menu__trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.row-menu__icon {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.row-menu__trigger:hover {
+  background: var(--color-bg);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.row-menu__trigger--open,
+.row-menu__trigger--open:hover {
+  background: var(--color-accent-soft);
+  border-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-border));
+  color: var(--color-accent);
+}
+
+.row-menu__trigger:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Touch screens: meet the 44px minimum target size. */
+@media (pointer: coarse) {
+  .row-menu__trigger {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.row-menu {
+  position: fixed;
+  z-index: 900;
+  padding: 4px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(20, 22, 40, 0.14);
+}
+
+.row-menu__item {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row-menu__item:hover:not(:disabled),
+.row-menu__item:focus-visible {
+  background: var(--color-bg);
+  outline: none;
+}
+
+.row-menu__item:disabled {
+  color: var(--color-text-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.row-menu__item--danger {
+  color: var(--color-danger);
+}
+
+.row-menu__item--danger:hover:not(:disabled),
+.row-menu__item--danger:focus-visible {
+  background: var(--color-danger-soft);
+}
+
+.row-menu__divider {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--color-border);
+}
+
+/* Labelled variant ("Export report ▾"). */
+.row-menu__chevron {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--color-text-muted);
+  transition: transform 150ms ease;
+}
+
+.row-menu__button--open .row-menu__chevron {
+  transform: rotate(180deg);
+}
