@@ -5,6 +5,7 @@ module.exports = {
   Repo: require('./Repo'),
   Scan: require('./Scan'),
   Finding: require('./Finding'),
+  SecretFinding: require('./SecretFinding'),
   Component: require('./Component'),
   CveCache: require('./CveCache'),
   AuditLog: require('./AuditLog'),

@@ -13,6 +13,7 @@
 const { withClone: defaultWithClone } = require('../clone');
 const { discoverDependencyFiles } = require('../discovery');
 const { parseSources } = require('../parsers');
+const { scanSecrets } = require('../secrets');
 const { lookupVulnerabilities } = require('../osv');
 const { buildFindings } = require('../findings');
 const { registry: defaultRegistry } = require('../ecosystems');
@@ -79,22 +80,30 @@ async function scan(repoUrl, opts = {}) {
     }
   }
 
-  // 1-3. clone, discover, parse. withClone deletes the clone when this returns.
+  // 1-3. clone, discover, parse (+ secret scan while temp clone is on disk).
   onProgress('clone');
   const cloneStarted = Date.now();
   let cloned;
   try {
     cloned = await withClone(repoUrl, async ({ dir, commitSha }) => {
       durationMs.clone = Date.now() - cloneStarted;
-      const discovery = await stage('discover', () => discoverDependencyFiles(dir, { ...discoveryOpts, registry }));
+      const discovery = await stage('discover', () =>
+        discoverDependencyFiles(dir, { ...discoveryOpts, registry, collectSecretFiles: true }),
+      );
       const parsed = await stage('parse', () => parseSources(dir, discovery.sources, { registry }));
-      return { commitSha, components: parsed.components, warnings: [...discovery.warnings, ...parsed.warnings] };
+      const secretScan = await scanSecrets(dir, discovery.secretFiles);
+      return {
+        commitSha,
+        components: parsed.components,
+        secrets: secretScan.secrets,
+        warnings: [...discovery.warnings, ...parsed.warnings, ...secretScan.warnings],
+      };
     }, cloneOpts);
   } catch (err) {
     if (durationMs.clone === undefined) durationMs.clone = Date.now() - cloneStarted;
     throw tagStage(err, 'clone');
   }
-  const { commitSha, components } = cloned;
+  const { commitSha, components, secrets } = cloned;
 
   // 4. OSV lookup (makes no requests when there are no packages).
   const osv = await stage('osv', () => lookupVulnerabilities(components, { cache, client: osvClient }));
@@ -109,12 +118,14 @@ async function scan(repoUrl, opts = {}) {
     scannedAt,
     components,
     findings: result.findings,
+    secrets,
     upgrades: result.upgrades,
     warnings: [...cloned.warnings, ...osv.warnings, ...result.warnings],
     stats: {
       packages: components.length,
       vulnerablePackages: result.upgrades.length,
       findings: result.stats.findings,
+      secrets: secrets.length,
       fixable: result.stats.fixable,
       bySeverity: result.stats.bySeverity,
       durationMs,

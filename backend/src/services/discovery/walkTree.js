@@ -24,10 +24,11 @@ const toPosix = (p) => p.split(path.sep).join('/');
  *   truncated: null | 'depth' | 'entries'
  * }>}  paths are relative to root with "/" separators; dir is '' for the root
  */
-async function walkTree(root, { fileNames, ignoreDirs, skipDirs, maxDepth, maxEntries }) {
+async function walkTree(root, { fileNames, collectAllFiles = false, ignoreDirs, skipDirs, maxDepth, maxEntries }) {
   const ignore = new Set(ignoreDirs);
   const skip = new Set(skipDirs);
   const files = [];
+  const allFiles = collectAllFiles ? [] : null;
   const stats = { filesSeen: 0, dirsSeen: 0, ignoredDirs: 0 };
   let truncated = null;
   let entriesSeen = 0;
@@ -43,7 +44,7 @@ async function walkTree(root, { fileNames, ignoreDirs, skipDirs, maxDepth, maxEn
       entriesSeen += 1;
       if (entriesSeen > maxEntries) {
         truncated = 'entries';
-        return { files, stats, truncated };
+        return { files, ...(allFiles ? { allFiles } : {}), stats, truncated };
       }
 
       const full = path.join(abs, entry.name);
@@ -58,16 +59,19 @@ async function walkTree(root, { fileNames, ignoreDirs, skipDirs, maxDepth, maxEn
         }
       } else if (entry.isFile()) {
         stats.filesSeen += 1;
-        if (fileNames.has(entry.name)) {
+        const needEntry = collectAllFiles || fileNames.has(entry.name);
+        if (needEntry) {
           const rel = toPosix(path.relative(root, full));
-          files.push({ path: rel, dir: path.posix.dirname(rel) === '.' ? '' : path.posix.dirname(rel), name: entry.name, skipped });
+          const info = { path: rel, dir: path.posix.dirname(rel) === '.' ? '' : path.posix.dirname(rel), name: entry.name, skipped };
+          if (allFiles) allFiles.push(info);
+          if (fileNames.has(entry.name)) files.push(info);
         }
       }
       // Anything else (symlinks, sockets, ...) is ignored.
     }
   }
 
-  return { files, stats, truncated };
+  return { files, ...(allFiles ? { allFiles } : {}), stats, truncated };
 }
 
 module.exports = { walkTree };
