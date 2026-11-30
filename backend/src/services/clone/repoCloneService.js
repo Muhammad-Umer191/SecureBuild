@@ -32,7 +32,7 @@ async function removeClone(dir) {
   if (typeof dir !== 'string' || !path.isAbsolute(dir) || !path.basename(dir).startsWith(TMP_PREFIX)) {
     throw new Error(`Refusing to remove non-clone path: ${dir}`);
   }
-  await fs.rm(dir, { recursive: true, force: true });
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
 /**

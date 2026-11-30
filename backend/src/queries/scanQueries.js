@@ -84,6 +84,22 @@ async function replaceSecretsForScan(repoId, scanId, secrets = []) {
   return seenKeys.size;
 }
 
+/** Marks interrupted queued/running scans as failed on server startup so repos cannot stay stuck. */
+async function recoverStaleScans() {
+  const now = new Date();
+  const [scanRes, repoRes] = await Promise.all([
+    Scan.updateMany(
+      { status: { $in: ['queued', 'running'] } },
+      { $set: { status: 'failed', error: 'Scan interrupted by server restart', finishedAt: now } },
+    ),
+    Repo.updateMany(
+      { status: 'scanning', deletedAt: null },
+      { $set: { status: 'error' } },
+    ),
+  ]);
+  return { scansRecovered: scanRes.modifiedCount, reposRecovered: repoRes.modifiedCount };
+}
+
 module.exports = {
   createRepo,
   findRepoByOwnerAndUrl,
@@ -93,4 +109,5 @@ module.exports = {
   replaceFindingsForScan,
   replaceSecretsForScan,
   replaceComponentsForScan,
+  recoverStaleScans,
 };
