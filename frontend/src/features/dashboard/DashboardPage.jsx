@@ -25,6 +25,12 @@ const COLUMNS = [
   { key: 'name', label: 'Repository', defaultOrder: 'asc', value: (r) => r.name?.toLowerCase() ?? null },
   { key: 'status', label: 'Status', defaultOrder: 'asc', value: (r) => STATUS_RANK[scanLabel(r)] },
   {
+    key: 'policy',
+    label: 'Policy',
+    defaultOrder: 'asc',
+    value: (r) => r.lastScan?.policyResult?.decision ?? null,
+  },
+  {
     key: 'lastScan',
     label: 'Last scan',
     defaultOrder: 'desc',
@@ -194,6 +200,7 @@ export default function DashboardPage({ repoState, canEdit, busy, onOpen, onAdd,
           <colgroup>
             <col />
             <col className="repos__col--status" />
+            <col className="repos__col--policy" />
             <col className="repos__col--date" />
             <col className="repos__col--num" />
             <col className="repos__col--num-wide" />
@@ -243,6 +250,19 @@ export default function DashboardPage({ repoState, canEdit, busy, onOpen, onAdd,
                   </td>
                   <td>
                     <span className={`repos__badge repos__badge--${label}`}>{SCAN_LABELS[label]}</span>
+                  </td>
+                  <td>
+                    {repo.lastScan?.policyResult ? (
+                      <span
+                        className={`repos__policy repos__policy--${
+                          repo.lastScan.policyResult.decision === 'PASS' ? 'pass' : 'fail'
+                        }`}
+                      >
+                        {repo.lastScan.policyResult.decision}
+                      </span>
+                    ) : (
+                      <span className="muted">-</span>
+                    )}
                   </td>
                   <td className="muted">
                     {formatDateTime(repo.lastScan?.finishedAt)}

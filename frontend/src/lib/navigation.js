@@ -4,8 +4,8 @@
 //   #/audit
 //   #/users
 
-export const VIEWS = ['dashboard', 'repo', 'audit', 'users'];
-const REPO_TABS = ['findings', 'ignored', 'sbom', 'history'];
+export const VIEWS = ['dashboard', 'repo', 'audit', 'users', 'policy'];
+const REPO_TABS = ['findings', 'secrets', 'ignored', 'sbom', 'history'];
 
 /** Parse a location hash into { view, repoId, tab }; unknown input falls back to the dashboard. */
 export function parseHash(hash) {

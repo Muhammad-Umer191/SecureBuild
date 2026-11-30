@@ -8,9 +8,10 @@ process.on('message', async (job) => {
   // Lazy-require inside the handler so the module system is fully ready.
   const mongoose         = require('mongoose');
   const connectDB        = require('../config/db');
-  const { Repo, Scan } = require('../models');
+  const { Repo, Scan, User } = require('../models');
   const scannerService   = require('../services/scannerService');
   const scanQueries      = require('../queries/scanQueries');
+  const policyQueries    = require('../queries/policyQueries');
   const { refreshComponentCounts } = require('../queries/componentQueries');
   const logger           = require('../utils/logger');
 
@@ -51,6 +52,14 @@ process.on('message', async (job) => {
       await refreshComponentCounts(repo._id);
     }
 
+    // Evaluate build-policy gate against the organization's configured thresholds.
+    const owner = await User.findById(repo.owner).select('organization').lean();
+    const policyResult = await policyQueries.evaluateAndSaveRepoPolicy(
+      repo._id,
+      null,
+      owner?.organization,
+    );
+
     // ── finalise scan record ─────────────────────────────────────────────────
     scan.status           = 'completed';
     scan.commitSha        = result.commitSha || null;
@@ -58,6 +67,7 @@ process.on('message', async (job) => {
     scan.findingsCount    = findingsCount;
     scan.secretsCount     = secretsCount;
     scan.componentsCount  = componentsCount;
+    scan.policyResult     = policyResult;
     await scan.save();
 
     repo.lastScan = scan._id;

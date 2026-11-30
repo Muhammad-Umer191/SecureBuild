@@ -12,24 +12,35 @@ const ACTION_LABELS = {
   'repo.refresh': 'Scan triggered',
   'repo.soft_delete': 'Repository removed',
   'vulnerability.status_change': 'Finding status changed',
+  'secret.status_change': 'Secret status changed',
   'vulnerability_report.export': 'Report exported',
+  'policy.update': 'Policy updated',
+  'policy.evaluate': 'Policy gate evaluated',
   'user.role_change': 'User role changed',
 };
 
 const ACTION_TONES = {
   'repo.soft_delete': 'danger',
   'user.role_change': 'warn',
+  'policy.update': 'warn',
 };
 
 function describeDetails(entry) {
   const d = entry.details || {};
   switch (entry.action) {
     case 'vulnerability.status_change':
+    case 'secret.status_change':
       return d.status ? `Status → ${d.status}` : '';
     case 'vulnerability_report.export':
       return [d.format && d.format.toUpperCase(), d.vulnerabilityCount != null && `${d.vulnerabilityCount} findings`]
         .filter(Boolean)
         .join(' · ');
+    case 'policy.update':
+      return d.after
+        ? `v${d.policyVersion} · crit <= ${d.after.maxCritical}, high <= ${d.after.maxHigh}, secrets: ${d.after.blockOnSecrets ? 'block' : 'allow'}`
+        : '';
+    case 'policy.evaluate':
+      return d.decision ? `${d.decision} (v${d.policyVersion})` : '';
     case 'user.role_change':
       return d.role ? `New role: ${d.role}` : '';
     default:

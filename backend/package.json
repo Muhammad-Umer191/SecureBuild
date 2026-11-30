@@ -17,6 +17,7 @@
     "try:discover": "node scripts/try-discover.js",
     "try:parse": "node scripts/try-parse.js",
     "scan": "node scripts/scan-cli.js",
+    "evaluate": "node scripts/evaluate-proposal.js",
     "lint": "eslint src/",
     "db:init": "node src/scripts/initDb.js",
     "seed": "node src/scripts/seed.js",

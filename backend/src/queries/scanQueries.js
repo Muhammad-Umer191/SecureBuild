@@ -14,7 +14,7 @@ async function findReposByOrganization(organization) {
   const filter = { deletedAt: null, owner: { $in: members } };
   return Repo.find(filter)
     .sort({ createdAt: -1 })
-    .populate('lastScan', 'status commitSha startedAt finishedAt findingsCount componentsCount secretsCount');
+    .populate('lastScan', 'status commitSha startedAt finishedAt findingsCount componentsCount secretsCount policyResult');
 }
 
 async function softDeleteRepo(repo) {
