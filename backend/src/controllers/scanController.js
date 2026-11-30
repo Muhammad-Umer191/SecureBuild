@@ -80,7 +80,7 @@ exports.removeRepo = async (req, res, next) => {
  */
 exports.fetchRepos = async (req, res, next) => {
   try {
-    const repos = await scanQueries.findReposByOwner(req.user._id, req.user.role === 'admin');
+    const repos = await scanQueries.findReposByOrganization(req.user.organization);
     return res.json({ items: repos });
   } catch (err) {
     return next(err);
