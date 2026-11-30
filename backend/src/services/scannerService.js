@@ -110,6 +110,7 @@ async function scanRepository(repoUrl, opts = {}) {
     commitSha:  result.commitSha,
     findings:   result.findings.map((f) => mapFinding(f, componentByPurl)),
     components: result.components.map(mapComponent),
+    secrets:    result.secrets || [],
   };
 }
 

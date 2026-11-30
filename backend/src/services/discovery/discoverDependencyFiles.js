@@ -31,12 +31,18 @@ async function discoverDependencyFiles(rootDir, opts = {}) {
     skipDirs = DEFAULT_SKIP_DIRS,
     ignoreDirs = DEFAULT_IGNORE_DIRS,
     registry = defaultRegistry,
+    collectSecretFiles = false,
   } = opts;
   const maxBytes = maxFileSizeMb * 1024 * 1024;
   const warnings = [];
 
-  const { files, stats, truncated } = await walkTree(rootDir, {
-    fileNames: registry.knownFiles, ignoreDirs, skipDirs, maxDepth, maxEntries,
+  const { files, allFiles, stats, truncated } = await walkTree(rootDir, {
+    fileNames: registry.knownFiles,
+    collectAllFiles: collectSecretFiles,
+    ignoreDirs,
+    skipDirs,
+    maxDepth,
+    maxEntries,
   });
 
   const skippedCount = files.filter((f) => f.skipped).length;
@@ -69,6 +75,10 @@ async function discoverDependencyFiles(rootDir, opts = {}) {
     warnings.push(`No dependency files found (${registry.supportedFiles.join(', ')})`);
   }
 
+  if (collectSecretFiles) {
+    const secretFiles = (allFiles || []).filter((f) => !f.skipped);
+    return { sources, secretFiles, warnings, stats };
+  }
   return { sources, warnings, stats };
 }
 

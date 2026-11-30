@@ -37,6 +37,10 @@ const scanSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    secretsCount: {
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true },
 );

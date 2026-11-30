@@ -40,9 +40,10 @@ process.on('message', async (job) => {
     const result = await scannerService.scanRepository(repoUrl);
 
     // ── save results ─────────────────────────────────────────────────────────
-    // Findings: upsert by vulnId so an "ignored" status is never reset; stale ones removed.
+    // Findings & Secrets: upsert so an "ignored" status is never reset; stale ones removed.
     // Components: always replaced, since the SBOM is the latest snapshot.
     const findingsCount   = await scanQueries.replaceFindingsForScan(repo._id, scan._id, result.findings);
+    const secretsCount    = await scanQueries.replaceSecretsForScan(repo._id, scan._id, result.secrets);
     const componentsCount = await scanQueries.replaceComponentsForScan(repo._id, scan._id, result.components);
 
     // Each component's open-finding count and worst severity (SBOM tab).
@@ -55,6 +56,7 @@ process.on('message', async (job) => {
     scan.commitSha        = result.commitSha || null;
     scan.finishedAt       = new Date();
     scan.findingsCount    = findingsCount;
+    scan.secretsCount     = secretsCount;
     scan.componentsCount  = componentsCount;
     await scan.save();
 
@@ -62,8 +64,8 @@ process.on('message', async (job) => {
     repo.status   = 'idle';
     await repo.save();
 
-    logger.info('[scanWorker] %s completed for %s — %d findings, %d components',
-      mode, repo.name, findingsCount, componentsCount);
+    logger.info('[scanWorker] %s completed for %s — %d findings, %d secrets, %d components',
+      mode, repo.name, findingsCount, secretsCount, componentsCount);
 
     await mongoose.disconnect();
     process.exit(0);

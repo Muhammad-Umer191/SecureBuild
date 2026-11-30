@@ -1,5 +1,5 @@
 // scanQueries.js – all DB operations for the scan / repo layer.
-const { Repo, Scan, Finding, Component } = require('../models');
+const { Repo, Scan, Finding, SecretFinding, Component } = require('../models');
 
 async function createRepo({ owner, url, name, status = 'idle' }) {
   return Repo.create({ owner, url, name, status });
@@ -14,7 +14,7 @@ async function findReposByOwner(owner, includeAll = false) {
   if (!includeAll) filter.owner = owner;
   return Repo.find(filter)
     .sort({ createdAt: -1 })
-    .populate('lastScan', 'status commitSha startedAt finishedAt findingsCount componentsCount');
+    .populate('lastScan', 'status commitSha startedAt finishedAt findingsCount componentsCount secretsCount');
 }
 
 async function softDeleteRepo(repo) {
@@ -55,6 +55,35 @@ async function replaceComponentsForScan(repoId, scanId, components = []) {
   return components.length;
 }
 
+// Saves a scan's redacted secrets: upserts by (ruleId, file, line) so ignore state persists.
+async function replaceSecretsForScan(repoId, scanId, secrets = []) {
+  const seenKeys = new Set();
+  for (const s of secrets) {
+    const key = `${s.ruleId}:${s.file}:${s.line}`;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+
+    await SecretFinding.findOneAndUpdate(
+      { repo: repoId, ruleId: s.ruleId, file: s.file, line: s.line },
+      {
+        $set: { scan: scanId, ...s, repo: repoId },
+        $setOnInsert: { status: 'open', ignore: null, firstSeenAt: new Date() },
+      },
+      { upsert: true, new: true },
+    );
+  }
+
+  // Delete secret findings that were removed from the repository in the latest scan.
+  const existing = await SecretFinding.find({ repo: repoId }).select('_id ruleId file line').lean();
+  const staleIds = existing
+    .filter((doc) => !seenKeys.has(`${doc.ruleId}:${doc.file}:${doc.line}`))
+    .map((doc) => doc._id);
+  if (staleIds.length) {
+    await SecretFinding.deleteMany({ _id: { $in: staleIds } });
+  }
+  return seenKeys.size;
+}
+
 module.exports = {
   createRepo,
   findRepoByOwnerAndUrl,
@@ -62,5 +91,6 @@ module.exports = {
   softDeleteRepo,
   createScan,
   replaceFindingsForScan,
+  replaceSecretsForScan,
   replaceComponentsForScan,
 };

@@ -10,6 +10,7 @@ import FindingsTab from './features/findings/FindingsTab.jsx';
 import FindingDetailDrawer from './features/findings/FindingDetailDrawer.jsx';
 import SbomTab from './features/sbom/SbomTab.jsx';
 import ScanHistoryTab from './features/scans/ScanHistoryTab.jsx';
+import SecretsTab from './features/secrets/SecretsTab.jsx';
 import UsersPage from './features/users/UsersPage.jsx';
 import { formatDateTime } from './lib/format.js';
 import { safeHttpUrl } from './lib/safeUrl.js';
@@ -17,6 +18,7 @@ import './App.css';
 
 const TABS = [
   { id: 'findings', label: 'Findings' },
+  { id: 'secrets', label: 'Secrets' },
   { id: 'ignored', label: 'Ignored' },
   { id: 'sbom', label: 'SBOM' },
   { id: 'history', label: 'History' },
@@ -390,6 +392,14 @@ export default function App() {
                     statusFilter={tab === 'ignored' ? 'ignored' : 'open'}
                     refreshKey={refreshKey}
                     onOpenFinding={setOpenFindingId}
+                  />
+                )}
+                {tab === 'secrets' && (
+                  <SecretsTab
+                    key={activeRepo.id}
+                    repoId={activeRepo.id}
+                    role={user.role}
+                    refreshKey={refreshKey}
                   />
                 )}
                 {tab === 'sbom' && <SbomTab key={`${activeRepo.id}-${refreshKey}`} repoId={activeRepo.id} />}
