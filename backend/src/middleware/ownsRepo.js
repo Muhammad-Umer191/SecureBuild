@@ -1,6 +1,6 @@
 // Middleware that loads a repo by :repoId, confirms the logged-in user owns it,
 // and attaches it to req.repo.
-const { Repo } = require('../models');
+const { Repo, User } = require('../models');
 const ApiError = require('../utils/ApiError');
 
 async function ownsRepo(req, _res, next) {
@@ -9,7 +9,8 @@ async function ownsRepo(req, _res, next) {
     if (!repo) {
       throw new ApiError(404, 'NOT_FOUND', 'Repository not found');
     }
-    if (req.user.role !== 'admin' && repo.owner.toString() !== req.user._id.toString()) {
+    const owner = await User.findById(repo.owner).select('organization');
+    if (!owner || !req.user.organization || owner.organization?.toString() !== req.user.organization.toString()) {
       throw new ApiError(404, 'NOT_FOUND', 'Repository not found');
     }
     req.repo = repo;

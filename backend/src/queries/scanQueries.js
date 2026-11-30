@@ -1,5 +1,5 @@
 // scanQueries.js – all DB operations for the scan / repo layer.
-const { Repo, Scan, Finding, SecretFinding, Component } = require('../models');
+const { Repo, Scan, Finding, SecretFinding, Component, User } = require('../models');
 
 async function createRepo({ owner, url, name, status = 'idle' }) {
   return Repo.create({ owner, url, name, status });
@@ -9,9 +9,9 @@ async function findRepoByOwnerAndUrl(owner, url) {
   return Repo.findOne({ owner, url, deletedAt: null });
 }
 
-async function findReposByOwner(owner, includeAll = false) {
-  const filter = { deletedAt: null };
-  if (!includeAll) filter.owner = owner;
+async function findReposByOrganization(organization) {
+  const members = await User.distinct('_id', { organization });
+  const filter = { deletedAt: null, owner: { $in: members } };
   return Repo.find(filter)
     .sort({ createdAt: -1 })
     .populate('lastScan', 'status commitSha startedAt finishedAt findingsCount componentsCount secretsCount');
@@ -87,7 +87,7 @@ async function replaceSecretsForScan(repoId, scanId, secrets = []) {
 module.exports = {
   createRepo,
   findRepoByOwnerAndUrl,
-  findReposByOwner,
+  findReposByOrganization,
   softDeleteRepo,
   createScan,
   replaceFindingsForScan,
